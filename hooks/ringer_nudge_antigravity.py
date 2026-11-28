@@ -34,7 +34,13 @@ except Exception:
 
 TAIL_LINES = 400
 EDIT_LOOP_THRESHOLD = 3
-EDIT_TOOLS = {"replace_file_content", "multi_replace_file_content", "write_to_file"}
+EDIT_TOOLS = {
+    "edit_file",
+    "write_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "write_to_file",
+}
 COMMAND_TOOL = "run_command"
 LIVE_RUN_RE = re.compile(r"ringer\.py\s+(?:run|ask)\b")
 NON_LIVE_FLAGS = ("--dry-run", "--baseline")
@@ -166,7 +172,7 @@ def detect(calls: list[tuple[str, dict[str, Any]]], artifact_dir: str) -> str | 
             elif is_model_call(command):
                 model_calls += 1
         elif name in EDIT_TOOLS:
-            target = normalise_path(string_arg(args, "TargetFile"))
+            target = normalise_path(string_arg(args, "Path") or string_arg(args, "TargetFile"))
             if not is_under(target, artifact_dir):
                 edits += 1
     if model_calls:
@@ -204,7 +210,7 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
         "at": datetime.now(timezone.utc).isoformat(),
     }
     save_state(path, state)
-    return {"injectSteps": [{"ephemeralMessage": f"{NUDGE_LEADS[kind]} {NUDGE_BODY}"}]}
+    return {"injectSteps": [{"systemMessage": {"systemMessage": f"{NUDGE_LEADS[kind]} {NUDGE_BODY}"}}]}
 
 
 def main() -> int:

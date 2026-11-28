@@ -19,6 +19,15 @@ EFFORT_LEVEL_MAP: dict[str, str] = {
     "max": "high",
 }
 
+EXTENDED_EFFORT_LEVEL_MAP: dict[str, str] = {
+    "minimal": "low",
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "xhigh": "xhigh",
+    "max": "xhigh",
+}
+
 AGY_EFFORT_FLAG_MAP: dict[str, str] = {
     "minimal": "low",
     "low": "low",
@@ -29,30 +38,65 @@ AGY_EFFORT_FLAG_MAP: dict[str, str] = {
 }
 
 EXPLICIT_AGY_MODELS = {
+    "gemini-4-carbon-low",
+    "gemini-4-carbon-medium",
+    "gemini-4-carbon-high",
+    "gemini-4-neon-low",
+    "gemini-4-neon-medium",
+    "gemini-4-neon-high",
+    "gemini-4-neon-xhigh",
+    "gemini-4-hydrogen-low",
+    "gemini-4-hydrogen-medium",
+    "gemini-4-hydrogen-high",
+    "gemini-4-hydrogen-xhigh",
     "gemini-4-argon-low",
     "gemini-4-argon-medium",
     "gemini-4-argon-high",
-    "gemini-3.8-flash-low",
-    "gemini-3.8-flash-medium",
-    "gemini-3.8-flash-high",
 }
 
 
 def normalize_model(model: str, effort: str) -> str:
     clean = model.strip().lower()
-    tier = EFFORT_LEVEL_MAP.get(effort.strip().lower(), "medium")
+    effort_clean = effort.strip().lower()
+    tier = EFFORT_LEVEL_MAP.get(effort_clean, "medium")
+    extended_tier = EXTENDED_EFFORT_LEVEL_MAP.get(effort_clean, "medium")
     if clean in EXPLICIT_AGY_MODELS:
         return clean
-    if clean in {"flash", "flash-lite", "gemini-3.8-flash", "gemini-3.8-flash-thinking", "gemini-flash", "gemini-2.5-flash"}:
-        return f"gemini-3.8-flash-{tier}"
-    if clean in {"", "pro", "auto", "argon", "gemini-4-argon", "gemini-4-argon-thinking", "gemini-pro", "gemini-2.5-pro", "gemini-3.1-pro-preview"}:
+    if clean in {"neon", "gemini-4-neon"}:
+        return f"gemini-4-neon-{extended_tier}"
+    if clean in {"gemini-3.8-flash-low", "gemini-3.8-flash-medium", "gemini-3.8-flash-high"}:
+        suffix = clean.removeprefix("gemini-3.8-flash-")
+        return f"gemini-4-hydrogen-{suffix}"
+    if clean in {
+        "hydrogen",
+        "gemini-4-hydrogen",
+        "flash",
+        "flash-lite",
+        "gemini-flash",
+        "gemini-2.5-flash",
+        "gemini-3.8-flash",
+        "gemini-3.8-flash-thinking",
+    }:
+        return f"gemini-4-hydrogen-{extended_tier}"
+    if clean in {
+        "",
+        "pro",
+        "auto",
+        "carbon",
+        "gemini-4-carbon",
+        "gemini-pro",
+        "gemini-2.5-pro",
+        "gemini-3.1-pro-preview",
+    }:
+        return f"gemini-4-carbon-{tier}"
+    if clean in {"argon", "gemini-4-argon", "gemini-4-argon-thinking"}:
         return f"gemini-4-argon-{tier}"
     return model.strip()
 
 
 def parse_args(argv: list[str]) -> tuple[str, str, str, str, list[str]]:
     cwd = ""
-    model = "gemini-4-argon"
+    model = "gemini-4-carbon"
     effort = "medium"
     spec = ""
     extra: list[str] = []

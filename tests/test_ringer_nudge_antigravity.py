@@ -79,7 +79,8 @@ class AntigravityNudgeHookTests(unittest.TestCase):
         steps = output["injectSteps"]
         self.assertIsInstance(steps, list)
         self.assertEqual(len(steps), 1)
-        message = steps[0]["ephemeralMessage"]
+        self.assertNotIn("ephemeralMessage", steps[0])
+        message = steps[0]["systemMessage"]["systemMessage"]
         self.assertIn("Ringer", message)
         self.assertIn("a single task is a one-task manifest", message)
         self.assertIn("explicitly asked for inline work, that request wins", message)
@@ -127,6 +128,33 @@ class AntigravityNudgeHookTests(unittest.TestCase):
                 planner(tool_call("replace_file_content", TargetFile=str(self.artifacts / "plan.md"))),
                 planner(tool_call("multi_replace_file_content", TargetFile=str(self.artifacts / "sub" / "x.md"))),
                 planner(tool_call("write_to_file", TargetFile=str(self.artifacts / "walkthrough.md"))),
+            ]
+        )
+        _, output = self.run_hook(self.payload())
+        self.assertEqual(output, {})
+
+    def test_cli_edit_file_and_write_file_with_path_nudge(self) -> None:
+        self.write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "patch repo"},
+                planner(tool_call("edit_file", Path=str(self.repo / "one.py"), Target="a", Replacement="b")),
+                planner(tool_call("write_file", Path=str(self.repo / "two.py"), Content="print(2)\n")),
+                planner(tool_call("edit_file", Path=str(self.repo / "three.py"), Target="c", Replacement="d")),
+            ]
+        )
+        _, output = self.run_hook(self.payload())
+        message = self.assert_nudge(output)
+        self.assertIn("edit loop", message)
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        self.assertEqual(state["nudged"]["conv-1"]["kind"], "edit-loop")
+
+    def test_cli_edit_file_and_write_file_under_artifact_dir_are_silent(self) -> None:
+        self.write_transcript(
+            [
+                planner(tool_call("write_file", Path=str(self.artifacts / "task.md"), Content="todo")),
+                planner(tool_call("edit_file", Path=str(self.artifacts / "plan.md"), Target="old", Replacement="new")),
+                planner(tool_call("write_file", Path=str(self.artifacts / "scratch" / "run.py"), Content="pass")),
+                planner(tool_call("edit_file", Path=str(self.artifacts / "walkthrough.md"), Target="x", Replacement="y")),
             ]
         )
         _, output = self.run_hook(self.payload())

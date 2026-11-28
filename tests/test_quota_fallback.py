@@ -59,7 +59,7 @@ class QuotaFallbackTests(unittest.TestCase):
         self,
         *,
         sub_engine_name: str = "gemini",
-        sub_model: str = "gemini-3.8-flash-low",
+        sub_model: str = "gemini-4-hydrogen-low",
         sub_cmd: str = "echo 'ERROR: ResourceExhausted: quota exceeded for gemini'; exit 1",
         or_cmd: str = "printf 'fallback-ok\\n' > out.txt; printf 'tokens used\\n150\\n'",
         effort: str = "medium",
@@ -144,7 +144,7 @@ class QuotaFallbackTests(unittest.TestCase):
 
     def test_mid_run_quota_failure_stops_without_openrouter(self):
         for sub_engine, sub_model, effort in [
-            ("gemini", "gemini-3.8-flash-low", "low"),
+            ("gemini", "gemini-4-hydrogen-low", "low"),
             ("codex", "gpt-5.4", "medium"),
             ("grok", "grok-4.7", "medium"),
         ]:
@@ -279,7 +279,7 @@ class QuotaFallbackTests(unittest.TestCase):
         )
         runner = self._make_runner(
             sub_engine_name="gemini",
-            sub_model="gemini-3.8-flash-low",
+            sub_model="gemini-4-hydrogen-low",
             sub_cmd="printf 'fallback-ok\\n' > out.txt; printf 'tokens used\\n99\\n'",
         )
         out_buf = io.StringIO()
@@ -297,16 +297,39 @@ class QuotaFallbackTests(unittest.TestCase):
         gemini_mod = _load_worker_module("gemini_worker", "engines/gemini_worker.py")
         or_mod = _load_worker_module("openrouter_worker", "engines/openrouter_worker.py")
 
-        self.assertEqual("gemini-3.8-flash-low", gemini_mod.normalize_model("gemini-3.8-flash", "low"))
+        self.assertEqual("gemini-4-hydrogen-low", gemini_mod.normalize_model("gemini-3.8-flash", "low"))
+        self.assertEqual("gemini-4-hydrogen-low", gemini_mod.normalize_model("gemini-3.8-flash-low", "medium"))
+        self.assertEqual("gemini-4-hydrogen-high", gemini_mod.normalize_model("gemini-3.8-flash-thinking", "high"))
+        self.assertEqual("gemini-4-hydrogen-medium", gemini_mod.normalize_model("flash", "medium"))
+        self.assertEqual("gemini-4-hydrogen-xhigh", gemini_mod.normalize_model("hydrogen", "xhigh"))
+        self.assertEqual("gemini-4-hydrogen-xhigh", gemini_mod.normalize_model("gemini-4-hydrogen", "max"))
+        self.assertEqual("gemini-4-hydrogen-xhigh", gemini_mod.normalize_model("gemini-4-hydrogen-xhigh", "low"))
+
+        self.assertEqual("gemini-4-carbon-medium", gemini_mod.normalize_model("", "medium"))
+        self.assertEqual("gemini-4-carbon-high", gemini_mod.normalize_model("pro", "high"))
+        self.assertEqual("gemini-4-carbon-high", gemini_mod.normalize_model("carbon", "xhigh"))
+        self.assertEqual("gemini-4-carbon-low", gemini_mod.normalize_model("gemini-4-carbon", "minimal"))
+        self.assertEqual("gemini-4-carbon-medium", gemini_mod.normalize_model("gemini-4-carbon-medium", "high"))
+
+        self.assertEqual("gemini-4-neon-medium", gemini_mod.normalize_model("neon", "medium"))
+        self.assertEqual("gemini-4-neon-xhigh", gemini_mod.normalize_model("gemini-4-neon", "xhigh"))
+        self.assertEqual("gemini-4-neon-xhigh", gemini_mod.normalize_model("gemini-4-neon", "max"))
+        self.assertEqual("gemini-4-neon-xhigh", gemini_mod.normalize_model("gemini-4-neon-xhigh", "low"))
+
         self.assertEqual("gemini-4-argon-high", gemini_mod.normalize_model("gemini-4-argon", "high"))
-        self.assertEqual("gemini-3.8-flash-low", gemini_mod.normalize_model("gemini-3.8-flash-low", "medium"))
+        self.assertEqual("gemini-4-argon-high", gemini_mod.normalize_model("argon", "xhigh"))
 
         cmd, _env, target_cwd = gemini_mod.build_exec_args(
             ["--cwd", str(self.root), "-m", "gemini-3.8-flash", "--effort", "low", "-p", "hello"]
         )
-        self.assertIn("gemini-3.8-flash-low", cmd)
+        self.assertIn("gemini-4-hydrogen-low", cmd)
         self.assertIn("--dangerously-skip-permissions", cmd)
         self.assertEqual(str(self.root), target_cwd)
+
+        default_cmd, _default_env, _default_cwd = gemini_mod.build_exec_args(
+            ["--cwd", str(self.root), "-p", "hello"]
+        )
+        self.assertIn("gemini-4-carbon-medium", default_cmd)
 
         self.assertEqual("z-ai/glm-5.3-flash", or_mod.strip_openrouter_prefix("openrouter/z-ai/glm-5.3-flash"))
         self.assertEqual("z-ai/glm-5.3", or_mod.strip_openrouter_prefix("z-ai/glm-5.3"))

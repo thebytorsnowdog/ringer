@@ -71,6 +71,97 @@ confidence = "verified"     # Cursor (Anysphere) model, served through xAI's Gro
 source = "https://cursor.com/blog/composer-2-5"
 last_verified = 2026-07-10
 
+[engines.grok.models."grok-4.7"]
+display = "Grok 4.7"
+lab = "xAI"
+confidence = "verified"
+source = "https://docs.x.ai/developers/models"
+last_verified = 2026-12-02
+
+[engines.gemini]
+harness = "Antigravity CLI"
+access = "OAuth plan"
+default_model_key = "gemini-4-carbon"
+
+[engines.gemini.models."gemini-4-carbon"]
+display = "Gemini 4 Carbon"
+lab = "Google DeepMind"
+confidence = "verified"
+source = "https://github.com/google-antigravity/antigravity-cli"
+last_verified = 2026-11-28
+
+[engines.gemini.models."gemini-4-neon"]
+display = "Gemini 4 Neon"
+lab = "Google DeepMind"
+confidence = "verified"
+source = "https://github.com/google-antigravity/antigravity-cli"
+last_verified = 2026-11-28
+
+[engines.gemini.models."gemini-4-hydrogen"]
+display = "Gemini 4 Hydrogen"
+lab = "Google DeepMind"
+confidence = "verified"
+source = "https://github.com/google-antigravity/antigravity-cli"
+last_verified = 2026-11-28
+
+[engines.claude]
+harness = "Claude Code"
+access = "OAuth plan"
+default_model_key = "sonnet"
+
+[engines.claude.models."opus"]
+display = "Claude Opus 5.5"
+lab = "Anthropic"
+alias = true
+confidence = "verified"
+source = "https://code.claude.com"
+last_verified = 2026-12-02
+
+[engines.claude.models."sonnet"]
+display = "Claude Sonnet 5.5"
+lab = "Anthropic"
+alias = true
+confidence = "verified"
+source = "https://code.claude.com"
+last_verified = 2026-12-02
+
+[engines.claude.models."haiku"]
+display = "Claude Haiku 5.5"
+lab = "Anthropic"
+alias = true
+confidence = "verified"
+source = "https://code.claude.com"
+last_verified = 2026-12-02
+
+[engines.claude.models."fable"]
+display = "Claude Fable"
+lab = "Anthropic"
+alias = true
+confidence = "verified"
+source = "https://code.claude.com"
+last_verified = 2026-12-02
+
+[engines.claude.models."claude-opus-5-5"]
+display = "Claude Opus 5.5"
+lab = "Anthropic"
+confidence = "verified"
+source = "https://code.claude.com"
+last_verified = 2026-12-02
+
+[engines.claude.models."claude-sonnet-5-5"]
+display = "Claude Sonnet 5.5"
+lab = "Anthropic"
+confidence = "verified"
+source = "https://code.claude.com"
+last_verified = 2026-12-02
+
+[engines.claude.models."claude-haiku-5-5"]
+display = "Claude Haiku 5.5"
+lab = "Anthropic"
+confidence = "verified"
+source = "https://code.claude.com"
+last_verified = 2026-12-02
+
 [engines.opencode]
 harness = "OpenCode"
 access = "OpenRouter API"

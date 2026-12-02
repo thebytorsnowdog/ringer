@@ -261,9 +261,9 @@ depend on the Claude binary. `ask` takes `--task-class`. Paid tasks need
   minimal diff that stayed inside the owned files. Probation for code-feature.
 - 2026-10-09 — code-feature (antigravity nudge hook, run rules-owner-followups): FAILED (Ringer timeout). The worker generated no files after 40 minutes, likely hanging on generation under `reasoning-effort high`, so I terminated it and reassigned the task.
 
-## claude opus, historical (Claude Code CLI 2.1.293, recorded while a claude.ai subscription existed)
+## claude opus (Claude Code CLI, claude.ai OAuth subscription)
 
-Claude is unsupported. The rows under this heading are evidence from those dates. Do not select `engine` `claude`.
+Claude Code subscription support (`engine: "claude"`) was reinstated on 2026-12-02 alongside Codex, Antigravity, and Grok Build (`claude` in `subscription_auth_modes`, `~/.claude/.credentials.json` OAuth and 5-hour/weekly quota admission probe, stripping `ANTHROPIC_API_KEY`). The October 2026 rows below, including the `.runtime/` worktree staging lessons, remain useful operational evidence.
 
 - 2026-10-16 — code-feature x2 (example-site-build, medium): 2/2 PASS on attempt 1 in parallel isolated snapshots (`backend-api` 392.1s, 16 new Python tests + 93 total pass; `frontend-ui` 127.7s, QML/JS view updates plus 50 JS state/logic assertions and `qmlformat`). Both workers stayed strictly inside their declared file ownership.
 
@@ -430,3 +430,10 @@ Evidence: ~/Work/GitHub/hermes-operational-audit-2026-10-16/benefit-update/FINAL
 ## Local notes preserved from the previous checkout
 ## MiMo V2.5 through OpenCode
 - 2026-10-17 (wayshare-17, code-fix diagnostic): one admitted OpenRouter attempt passed Ringer's check in 543.8 seconds. Four encrypted-session tests passed; the coordinator independently verified 179 portable tests passed and one ignored. Production source was unchanged and the reported native failure was not reproduced. The sandbox's long TMPDIR broke an existing Unix-socket test; a short writable temporary path resolved that test-environment failure. Keep the one-attempt limit and review coverage before treating a passing diagnostic as a fix.
+
+- 2026-10-16: code-feature x3 (`omasift-build`, opus medium) + review (`omasift-interrogate-review`, sonnet medium): all 3 opus build lanes (`engine-core` 6-module Python FTS5/MCP engine + 31 tests, `native-app` C++17/Qt6 Quick app + 5 offscreen workspace screenshots, `bar-plugin` Quickshell widget + 23 security/QML tests) passed attempt 1 against a shared `CONTRACT.md` and bootstrap `bin/omasift-core` stub. Sonnet medium `interrogate` review passed attempt 1 (168s) and caught 3 concrete edge cases (`Text.PlainText` missing in `Main.qml`, year-less UK date rollover, and pre-export backup staging in `export.py`).
+Evidence: ~/Work/GitHub/hermes-operational-audit-2026-10-16/benefit-update/FINAL-OUTCOME.md; VPS /srv/agents/runs/software-work/{replay-20261016,primary-20261016}/.
+
+## gemini-4-carbon-medium (gemini subscription worker)
+- 2026-11-28 code-feature (`gemini4-standardisation-and-agy-nudge`, 6 files updating `ringer_nudge_antigravity.py`, `gemini_worker.py`, `gemini_api_worker.py` and unit tests): substance passed cleanly on attempt 1 (82/82 targeted tests green, 173.1k tokens, 459.5s), while the task check failed because `ringer_check_sandbox.py` mounts paths outside `{taskdir}` read-only unless `preflight_write_paths` declares the external patch-export directory, and `unittest discover` hit three pre-existing Omarchy `/usr/bin/opencode` host assumptions in `WrapperPreflightTests`. Declare `preflight_write_paths` when exporting patches out of worktrees and scope checks to targeted test modules.
+- 2026-12-02 code-feature x2 + doc-update x2 (`ringer-four-subscription-workers` and `ai-brain-four-harness-parity`): all 4 tasks passed attempt 1 on native Antigravity subscription; running `--baseline` first caught a one-liner `SyntaxError` and an ungranted external validator path in `run_isolated_check` before spawning any worker tokens.

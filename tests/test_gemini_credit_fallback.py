@@ -26,8 +26,15 @@ class GeminiApiWorkerTests(unittest.TestCase):
         for raw, canonical in (
             ("gemini-4-argon-medium", "google/gemini-4-argon"),
             ("gemini-4-neon-high", "google/gemini-4-neon"),
+            ("gemini-4-neon-xhigh", "google/gemini-4-neon"),
             ("gemini-4-carbon-low", "google/gemini-4-carbon"),
-            ("flash", "google/gemini-3.8-flash"),
+            ("pro", "google/gemini-4-carbon"),
+            ("auto", "google/gemini-4-carbon"),
+            ("gemini-4-hydrogen-xhigh", "google/gemini-4-hydrogen"),
+            ("flash", "google/gemini-4-hydrogen"),
+            ("gemini-3.8-flash", "google/gemini-4-hydrogen"),
+            ("gemini-3.8-flash-low", "google/gemini-4-hydrogen"),
+            ("google/gemini-3.8-flash", "google/gemini-4-hydrogen"),
         ):
             self.assertEqual(canonical, normalize_gemini_api_model(raw))
             decision = assess_explicit_route(engine="gemini-api", model=raw,
@@ -60,7 +67,7 @@ class GeminiApiWorkerTests(unittest.TestCase):
         self.assertEqual("/fixture", cwd)
         self.assertEqual(
             ["/bin/echo", "run", "--standalone", "--auto", "--format", "json", "-m",
-             "google/gemini-4-argon", "--", "-prompt-starting-with-dash"], cmd,
+             "google/gemini-4-carbon", "--", "-prompt-starting-with-dash"], cmd,
         )
         self.assertEqual("synthetic-fixture", env["GEMINI_API_KEY"])
         self.assertEqual("synthetic-fixture", env["GOOGLE_GENERATIVE_AI_API_KEY"])

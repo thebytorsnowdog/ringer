@@ -14,6 +14,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -31,6 +32,9 @@ from ringer_costs import (
 from ringer_delegation import catalogue_usd, prepare_openrouter_dispatch
 
 GEMINI_QUOTA_URL = "https://aicode.googleapis.com/v1alpha:fetchQuotaStatus"
+CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+GROK_CREDITS_URL = "https://cli-chat-proxy.grok.com/v1/billing?format=credits"
+GROK_MONTHLY_URL = "https://cli-chat-proxy.grok.com/v1/billing"
 
 
 def task_billing_fields(obj: dict[str, Any], key: str) -> dict[str, Any]:
@@ -61,6 +65,14 @@ class AccountEvidenceError(ValueError):
 
 
 class GeminiQuotaEvidenceError(AccountEvidenceError):
+    pass
+
+
+class ClaudeQuotaEvidenceError(AccountEvidenceError):
+    pass
+
+
+class GrokQuotaEvidenceError(AccountEvidenceError):
     pass
 
 
@@ -358,6 +370,375 @@ async def observe_gemini_account(*, timeout_s: float = 10) -> dict[str, Any]:
         raise GeminiQuotaEvidenceError(f"Gemini subscription quota unavailable ({type(exc).__name__})") from None
 
 
+def _claude_reset_epoch(value: Any, window: str, current_ts: float) -> int:
+    epoch: float | None = None
+    if isinstance(value, bool) or value is None:
+        raise ClaudeQuotaEvidenceError(f"Claude {window} quota resets_at is missing or invalid")
+    if isinstance(value, str):
+        text = value.strip()
+        if text:
+            with contextlib.suppress(ValueError, OverflowError, OSError):
+                parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+                if parsed.utcoffset() is not None:
+                    epoch = parsed.timestamp()
+    elif isinstance(value, (int, float, Decimal)):
+        with contextlib.suppress(ValueError, OverflowError, ArithmeticError):
+            numeric = float(value)
+            if math.isfinite(numeric) and numeric > 0:
+                epoch = numeric / 1000.0 if numeric >= 100_000_000_000 else numeric
+    if epoch is None or not math.isfinite(epoch) or int(epoch) <= current_ts:
+        raise ClaudeQuotaEvidenceError(
+            f"Claude {window} quota resets_at must be a future ISO timestamp or epoch"
+        )
+    return int(epoch)
+
+
+def parse_claude_quota_status(payload: Any, *, now: datetime | None = None) -> dict[str, Any]:
+    """Reduce Anthropic OAuth usage reply to fresh, sanitised 5-hour and weekly quota evidence."""
+    if not isinstance(payload, dict) or "error" in payload:
+        raise ClaudeQuotaEvidenceError("Claude quota response must be an object without an error")
+    five_hour = payload.get("five_hour")
+    seven_day = payload.get("seven_day")
+    if not isinstance(five_hour, dict) or not isinstance(seven_day, dict):
+        raise ClaudeQuotaEvidenceError("Claude quota response must include five_hour and seven_day objects")
+
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    current_ts = current.timestamp()
+
+    limits: dict[str, Any] = {}
+    for bucket, slot, window, duration in (
+        (five_hour, "primary", "5-hour", 300),
+        (seven_day, "secondary", "weekly", 10080),
+    ):
+        utilization = bucket.get("utilization")
+        if (
+            type(utilization) not in (int, float, Decimal)
+            or (isinstance(utilization, Decimal) and not utilization.is_finite())
+            or not math.isfinite(float(utilization))
+            or not 0 <= utilization <= 100
+        ):
+            raise ClaudeQuotaEvidenceError(
+                f"Claude {window} quota utilization must be a finite number from 0 to 100"
+            )
+        used = float(utilization)
+        if utilization < 100:
+            used = min(used, math.nextafter(100.0, 0.0))
+        raw_reset = bucket.get("resets_at")
+        if (raw_reset is None or raw_reset == "") and used == 0.0:
+            reset = int(current_ts) + duration * 60
+        else:
+            reset = _claude_reset_epoch(raw_reset, window, current_ts)
+        limits[slot] = {"usedPercent": used, "windowDurationMins": duration, "resetsAt": reset}
+
+    return {
+        "observed_auth_mode": "claude",
+        "plan_type": "claude",
+        "observed_at": current.isoformat(),
+        "rateLimitsByLimitId": {"claude": limits},
+    }
+
+
+def _read_claude_access_token(*, timeout_s: float) -> str:
+    """Read Claude Code OAuth credentials without echoing secrets or falling back to ANTHROPIC_API_KEY."""
+    cred_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude"))
+    cred_path = cred_dir / ".credentials.json"
+    data = None
+    file_missing = False
+    try:
+        data = json.loads(cred_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        file_missing = True
+    except (OSError, ValueError, RecursionError):
+        data = None
+    if file_missing and sys.platform == "darwin":
+        with contextlib.suppress(OSError, ValueError, RecursionError, subprocess.SubprocessError):
+            raw = subprocess.check_output(
+                ["security", "find-generic-password", "-s", "Claude Code-credentials", "-w"],
+                text=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=min(timeout_s, 3.0),
+            )
+            data = json.loads(raw)
+    oauth = data.get("claudeAiOauth") if isinstance(data, dict) else None
+    if not isinstance(oauth, dict):
+        raise AccountEvidenceError("Claude Code OAuth login is missing or invalid")
+    raw_token = oauth.get("accessToken")
+    token = raw_token.strip() if isinstance(raw_token, str) else ""
+    if not token or any(c.isspace() for c in token):
+        raise AccountEvidenceError("Claude Code OAuth login is missing or invalid")
+    expires_at = oauth.get("expiresAt")
+    if expires_at is not None:
+        if (
+            isinstance(expires_at, bool)
+            or not isinstance(expires_at, (int, float, Decimal))
+            or not math.isfinite(float(expires_at))
+        ):
+            raise AccountEvidenceError("Claude Code OAuth login is missing or invalid")
+        if float(expires_at) > 0 and float(expires_at) <= time.time() * 1000.0:
+            raise AccountEvidenceError("Claude Code OAuth access token has expired; start claude to refresh it")
+    return token
+
+
+def _fetch_claude_quota_sync(timeout_s: float) -> dict[str, Any]:
+    token = _read_claude_access_token(timeout_s=timeout_s)
+    request = urllib.request.Request(
+        CLAUDE_USAGE_URL,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "anthropic-beta": "oauth-2025-04-20",
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout_s) as response:
+            if response.status != 200:
+                raise ClaudeQuotaEvidenceError(f"Claude quota probe returned HTTP {response.status}")
+            body = response.read(1_000_001)
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        raise ClaudeQuotaEvidenceError(f"Claude quota probe returned HTTP {exc.code}") from None
+    if len(body) > 1_000_000:
+        raise ClaudeQuotaEvidenceError("Claude quota response exceeded read limit")
+    try:
+        payload = json.loads(body, parse_float=Decimal)
+    except (ValueError, ArithmeticError, RecursionError):
+        raise ClaudeQuotaEvidenceError("Claude quota response is malformed JSON") from None
+    return parse_claude_quota_status(payload)
+
+
+async def observe_claude_account(*, timeout_s: float = 10) -> dict[str, Any]:
+    """Read the Claude Code OAuth subscription quota without retaining the token or raw reply."""
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_fetch_claude_quota_sync, timeout_s), timeout_s)
+    except asyncio.TimeoutError:
+        raise ClaudeQuotaEvidenceError("Claude subscription quota probe timed out") from None
+    except AccountEvidenceError:
+        raise
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise ClaudeQuotaEvidenceError(f"Claude subscription quota unavailable ({type(exc).__name__})") from None
+
+
+def _grok_reset_epoch(value: Any, window: str, current_ts: float) -> int:
+    if isinstance(value, str):
+        with contextlib.suppress(ValueError, OverflowError, OSError):
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            if parsed.utcoffset() is not None and (epoch := parsed.timestamp()) >= 0 and int(epoch) > current_ts:
+                return int(epoch)
+    raise GrokQuotaEvidenceError(f"Grok {window} reset timestamp is missing, invalid or expired")
+
+
+def _grok_decimal_field(raw: Any, label: str, *, allow_str: bool = False) -> Decimal:
+    if isinstance(raw, dict):
+        if "val" in raw:
+            raw = raw["val"]
+            allow_str = True
+        elif "value" in raw:
+            raw = raw["value"]
+            allow_str = True
+        else:
+            raise GrokQuotaEvidenceError(f"Grok {label} object is invalid")
+    allowed = (int, float, Decimal, str) if allow_str else (int, float, Decimal)
+    if isinstance(raw, bool) or not isinstance(raw, allowed):
+        raise GrokQuotaEvidenceError(f"Grok {label} must be a finite number")
+    try:
+        val = Decimal(str(raw))
+    except ArithmeticError:
+        raise GrokQuotaEvidenceError(f"Grok {label} must be a finite number") from None
+    if not val.is_finite():
+        raise GrokQuotaEvidenceError(f"Grok {label} must be a finite number")
+    return val
+
+
+def parse_grok_quota_status(
+    credits_payload: Any,
+    monthly_payload: Any = None,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Reduce xAI CLI billing reply to fresh, sanitised period quota evidence."""
+    if not isinstance(credits_payload, dict) or "error" in credits_payload:
+        raise GrokQuotaEvidenceError("Grok quota response must be an object without an error")
+    config = credits_payload.get("config")
+    if not isinstance(config, dict):
+        raise GrokQuotaEvidenceError("Grok quota config is missing or invalid")
+
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    current_ts = current.timestamp()
+
+    is_unified = config.get("isUnifiedBillingUser")
+    if is_unified is not None and type(is_unified) is not bool:
+        raise GrokQuotaEvidenceError("Grok isUnifiedBillingUser must be boolean")
+
+    raw_credit_pct = config.get("creditUsagePercent")
+    credit_pct: float | None = None
+    if raw_credit_pct is not None:
+        pct_dec = _grok_decimal_field(raw_credit_pct, "creditUsagePercent")
+        if not 0 <= pct_dec <= 100:
+            raise GrokQuotaEvidenceError("Grok creditUsagePercent must be from 0 to 100")
+        credit_pct = float(pct_dec)
+        if pct_dec < 100:
+            credit_pct = min(credit_pct, math.nextafter(100.0, 0.0))
+
+    monthly_window: dict[str, Any] | None = None
+    if monthly_payload is not None:
+        if not isinstance(monthly_payload, dict) or "error" in monthly_payload:
+            raise GrokQuotaEvidenceError("Grok monthly billing response is invalid")
+        m_config = monthly_payload.get("config")
+        if not isinstance(m_config, dict):
+            raise GrokQuotaEvidenceError("Grok monthly billing config is missing or invalid")
+        raw_limit = m_config.get("monthlyLimit")
+        if raw_limit is not None:
+            monthly_limit = _grok_decimal_field(raw_limit, "monthlyLimit", allow_str=True)
+            if monthly_limit > 0:
+                raw_used = None
+                for key in (
+                    "monthlyUsage", "currentUsage", "used", "totalUsage",
+                    "currentSpend", "monthlySpend", "usage", "creditsUsed",
+                ):
+                    if key in m_config and m_config[key] is not None:
+                        raw_used = m_config[key]
+                        break
+                    if key in monthly_payload and monthly_payload[key] is not None:
+                        raw_used = monthly_payload[key]
+                        break
+                used_dec = Decimal(0) if raw_used is None else _grok_decimal_field(raw_used, "monthlyUsage", allow_str=True)
+                if used_dec < 0:
+                    raise GrokQuotaEvidenceError("Grok monthly usage must be non-negative")
+                used_pct = min(100.0, max(0.0, float(used_dec) / float(monthly_limit) * 100.0))
+                if used_dec < monthly_limit:
+                    used_pct = min(used_pct, math.nextafter(100.0, 0.0))
+                raw_end = (
+                    m_config.get("billingPeriodEnd")
+                    or monthly_payload.get("billingPeriodEnd")
+                    or config.get("billingPeriodEnd")
+                )
+                if raw_end is None and isinstance(m_config.get("currentPeriod"), dict):
+                    raw_end = m_config["currentPeriod"].get("end")
+                billing_reset = _grok_reset_epoch(raw_end, "monthly", current_ts)
+                monthly_window = {
+                    "usedPercent": used_pct,
+                    "windowDurationMins": 43200,
+                    "resetsAt": billing_reset,
+                }
+
+    period_window: dict[str, Any] | None = None
+    if is_unified is True and credit_pct is None:
+        if monthly_window is None:
+            raise GrokQuotaEvidenceError("Grok unified billing requires monthlyLimit quota evidence")
+    else:
+        period = config.get("currentPeriod")
+        if not isinstance(period, dict):
+            raise GrokQuotaEvidenceError("Grok quota currentPeriod is missing or invalid")
+        period_reset = _grok_reset_epoch(period.get("end"), "period", current_ts)
+        duration = 10080 if "WEEK" in str(period.get("type", "WEEK")).upper() else 43200
+        used_pct = 0.0 if credit_pct is None else credit_pct
+        period_window = {
+            "usedPercent": used_pct,
+            "windowDurationMins": duration,
+            "resetsAt": period_reset,
+        }
+
+    if period_window is not None and period_window["windowDurationMins"] == 10080 and monthly_window is not None:
+        limits = {"primary": period_window, "secondary": monthly_window}
+    elif period_window is not None:
+        limits = {"primary": period_window, "secondary": None}
+    elif monthly_window is not None:
+        limits = {"primary": monthly_window, "secondary": None}
+    else:
+        raise GrokQuotaEvidenceError("Grok quota window is missing")
+
+    return {
+        "observed_auth_mode": "grok",
+        "plan_type": "grok",
+        "observed_at": current.isoformat(),
+        "rateLimitsByLimitId": {"grok": limits},
+    }
+
+
+def _read_grok_access_token(*, timeout_s: float) -> str:
+    """Read Grok OAuth credentials from ~/.grok/auth.json without echoing secrets or API keys."""
+    del timeout_s
+    grok_dir = Path(os.environ.get("GROK_HOME") or (Path.home() / ".grok"))
+    data = None
+    with contextlib.suppress(OSError, ValueError, RecursionError):
+        data = json.loads((grok_dir / "auth.json").read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise AccountEvidenceError("Grok OAuth login is missing or invalid")
+    entry = next((v for v in data.values() if isinstance(v, dict) and "key" in v), None)
+    if entry is None:
+        entry = next((v for v in data.values() if isinstance(v, dict)), None)
+    if not isinstance(entry, dict):
+        raise AccountEvidenceError("Grok OAuth login is missing or invalid")
+    raw_token = entry.get("key")
+    token = raw_token.strip() if isinstance(raw_token, str) else ""
+    if not token or any(c.isspace() for c in token):
+        raise AccountEvidenceError("Grok OAuth login is missing or invalid")
+    expires_at = entry.get("expires_at")
+    if expires_at is not None and expires_at != "":
+        if not isinstance(expires_at, str):
+            raise AccountEvidenceError("Grok OAuth login is missing or invalid")
+        try:
+            parsed = datetime.fromisoformat(expires_at.strip().replace("Z", "+00:00"))
+        except ValueError:
+            raise AccountEvidenceError("Grok OAuth login is missing or invalid") from None
+        if parsed.utcoffset() is None:
+            raise AccountEvidenceError("Grok OAuth login is missing or invalid")
+        if parsed.timestamp() <= time.time():
+            raise AccountEvidenceError("Grok OAuth access token has expired; start grok to refresh it")
+    return token
+
+
+def _fetch_grok_json_sync(url: str, token: str, timeout_s: float) -> dict[str, Any]:
+    request = urllib.request.Request(
+        url,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout_s) as response:
+            if response.status != 200:
+                raise GrokQuotaEvidenceError(f"Grok quota probe returned HTTP {response.status}")
+            body = response.read(1_000_001)
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        raise GrokQuotaEvidenceError(f"Grok quota probe returned HTTP {exc.code}") from None
+    if len(body) > 1_000_000:
+        raise GrokQuotaEvidenceError("Grok quota response exceeded read limit")
+    try:
+        payload = json.loads(body, parse_float=Decimal)
+    except (ValueError, ArithmeticError, RecursionError):
+        raise GrokQuotaEvidenceError("Grok quota response is malformed JSON") from None
+    if not isinstance(payload, dict):
+        raise GrokQuotaEvidenceError("Grok quota response must be an object")
+    return payload
+
+
+def _fetch_grok_quota_sync(timeout_s: float) -> dict[str, Any]:
+    token = _read_grok_access_token(timeout_s=timeout_s)
+    credits_payload = _fetch_grok_json_sync(GROK_CREDITS_URL, token, timeout_s)
+    config = credits_payload.get("config") if isinstance(credits_payload, dict) else None
+    monthly_payload = None
+    if isinstance(config, dict) and config.get("isUnifiedBillingUser") is True and config.get("creditUsagePercent") is None:
+        monthly_payload = _fetch_grok_json_sync(GROK_MONTHLY_URL, token, timeout_s)
+    return parse_grok_quota_status(credits_payload, monthly_payload)
+
+
+async def observe_grok_account(*, timeout_s: float = 10) -> dict[str, Any]:
+    """Read the Grok OAuth subscription quota without retaining the token or raw reply."""
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_fetch_grok_quota_sync, timeout_s), timeout_s)
+    except asyncio.TimeoutError:
+        raise GrokQuotaEvidenceError("Grok subscription quota probe timed out") from None
+    except AccountEvidenceError:
+        raise
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        raise GrokQuotaEvidenceError(f"Grok subscription quota unavailable ({type(exc).__name__})") from None
+
+
 def enforce_codex_command(command: list[str], model: str | None, route: str, spec: str) -> list[str]:
     """Reject ambiguous routing, then force the required auth on the actual argv.
 
@@ -496,6 +877,73 @@ def enforce_gemini_api_command(command: list[str], model: str, spec: str, *,
         raise ValueError("restricted Gemini AI Studio worker requires --sandbox-wrapper")
 
 
+def _enforce_native_cli_command(
+    command: list[str],
+    model: str,
+    spec: str,
+    *,
+    label: str,
+    forbidden_env_prefixes: tuple[str, ...],
+) -> list[str]:
+    if len(command) < 2:
+        raise ValueError(f"billing requires a {label} command with {spec!r}")
+    spec_index: int | None = None
+    skip_indices: set[int] = {0}
+    if command[-1] == spec:
+        spec_index = len(command) - 1
+        skip_indices.add(spec_index)
+        if spec_index >= 2 and command[spec_index - 1] == "-p":
+            skip_indices.add(spec_index - 1)
+    else:
+        for idx in range(1, len(command) - 1):
+            if command[idx] == "-p" and command[idx + 1] == spec:
+                spec_index = idx + 1
+                skip_indices.update({idx, idx + 1})
+                break
+    if spec_index is None:
+        raise ValueError(f"billing requires {label} {spec!r} as the final argument or after -p")
+    models: list[str] = []
+    idx = 1
+    while idx < len(command):
+        if idx in skip_indices:
+            idx += 1
+            continue
+        arg = command[idx]
+        if (
+            arg in {"--api-key", "--auth"}
+            or arg.startswith(("--api-key=", "--auth="))
+            or any(prefix in arg for prefix in forbidden_env_prefixes)
+        ):
+            raise ValueError(f"billing rejects API key arguments on the {label} command")
+        if arg in {"-m", "--model"}:
+            next_idx = idx + 1
+            models.append(command[next_idx] if next_idx < len(command) and next_idx not in skip_indices else "")
+            idx += 2
+            continue
+        if arg.startswith("--model="):
+            models.append(arg.partition("=")[2])
+        elif arg.startswith("-m") and not arg.startswith("--") and arg != "-m":
+            models.append(arg[2:])
+        idx += 1
+    if not model or models != [model]:
+        raise ValueError(f"billing requires {label} -m/--model matching the task model")
+    return command
+
+
+def enforce_claude_command(command: list[str], model: str, spec: str) -> list[str]:
+    """Require unambiguous Claude Code OAuth invocation with matching model and no API key."""
+    return _enforce_native_cli_command(
+        command, model, spec, label="Claude", forbidden_env_prefixes=("ANTHROPIC_API_KEY=",)
+    )
+
+
+def enforce_grok_command(command: list[str], model: str, spec: str) -> list[str]:
+    """Require unambiguous Grok OAuth invocation with matching model and no API key."""
+    return _enforce_native_cli_command(
+        command, model, spec, label="Grok", forbidden_env_prefixes=("XAI_API_KEY=", "GROK_API_KEY=")
+    )
+
+
 def gemini_fallback_enabled(policy: dict[str, Any]) -> bool:
     return (
         policy.get("gemini_credit_fallback") is True
@@ -549,7 +997,7 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
         policy = validate_cost_policy(json.loads(policy_path.read_text(encoding="utf-8")))
         if route is None:
             reason = "billing requires an explicit billing_route"
-            if engine == "gemini":
+            if engine in {"gemini", "claude", "grok"}:
                 reason += ". " + OPENROUTER_NOT_SELECTED
             return blocked(reason, "permission")
         if not model:
@@ -587,18 +1035,31 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
                 return blocked(str(exc), "permission")
             ledger_filename = GEMINI_CREDIT_LEDGER_FILE
         elif engine == "claude":
-            return blocked(
-                "no Claude subscription is available. " + OPENROUTER_NOT_SELECTED,
-                "permission",
-            )
-        elif engine == "grok":
-            probe = subscription_probe(engine)
-            if route == "api":
+            if route != "subscription":
+                return blocked("claude has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission")
+            if "claude" not in policy["subscription_auth_modes"]:
                 return blocked(
-                    f"{engine} has no API-key route. A CLI name is not subscription evidence. " + probe.reason,
+                    "Claude Code OAuth must be enabled in subscription_auth_modes. "
+                    "A CLI name is not subscription evidence. " + OPENROUTER_NOT_SELECTED,
                     "permission",
                 )
-            return blocked(probe.reason, "permission")
+            try:
+                command = enforce_claude_command(command, model, spec)
+            except ValueError as exc:
+                return blocked(str(exc), "permission")
+        elif engine == "grok":
+            if route != "subscription":
+                return blocked("grok has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission")
+            if "grok" not in policy["subscription_auth_modes"]:
+                return blocked(
+                    "Grok OAuth must be enabled in subscription_auth_modes. "
+                    "A CLI name is not subscription evidence. " + OPENROUTER_NOT_SELECTED,
+                    "permission",
+                )
+            try:
+                command = enforce_grok_command(command, model, spec)
+            except ValueError as exc:
+                return blocked(str(exc), "permission")
         elif engine == "gemini":
             if route != "subscription":
                 return blocked("gemini has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission")
@@ -634,6 +1095,10 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
                         "plan_type": None, "rateLimitsByLimitId": {}}
         elif engine == "gemini":
             snapshot = await observe_gemini_account(timeout_s=timeout_s)
+        elif engine == "claude":
+            snapshot = await observe_claude_account(timeout_s=timeout_s)
+        elif engine == "grok":
+            snapshot = await observe_grok_account(timeout_s=timeout_s)
         else:
             snapshot = await observe_codex_account(binary, taskdir, timeout_s=timeout_s,
                                                    require_quota=route == "subscription",
@@ -666,7 +1131,7 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
                         reservation_id=decision.reservation_id,
                         reservation_status="reserved" if decision.reservation_id else "not_applicable")
         return Admission(True, evidence, policy, openrouter_bounds, ledger_filename), command
-    except GeminiQuotaEvidenceError as exc:
+    except (GeminiQuotaEvidenceError, ClaudeQuotaEvidenceError, GrokQuotaEvidenceError) as exc:
         return blocked(str(exc), "quota")
     except AccountEvidenceError as exc:
         return blocked(str(exc), "permission")

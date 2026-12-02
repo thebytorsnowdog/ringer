@@ -14,7 +14,7 @@ from typing import Mapping
 from engines.gemini_api_worker import normalize_gemini_api_model, resolve_opencode
 
 OPENROUTER_ENGINES = frozenset({"opencode", "openrouter"})
-NATIVE_ENGINES = ("codex", "grok", "gemini")
+NATIVE_ENGINES = ("codex", "grok", "gemini", "claude")
 
 # These defaults are the ones the worker adapters already resolve. Tests keep
 # them aligned with engines/gemini_worker.py and engines/openrouter_worker.py.
@@ -66,13 +66,8 @@ def subscription_probe(engine: str) -> SubscriptionProbe:
     if engine == "grok":
         return SubscriptionProbe(
             "grok",
-            False,
-            "Grok subscription admission is not implemented. The published CLI "
-            "reference lists grok login, grok logout, and grok models, and does "
-            "not define a headless status that separates SuperGrok OAuth from an "
-            "XAI_API_KEY session. A successful grok models exit and the "
-            "XAI_API_KEY variable are not subscription evidence. "
-            "~/.grok/auth.json is not read.",
+            True,
+            "Grok Build OAuth subscription admission reads ~/.grok/auth.json and requires fresh period quota from https://cli-chat-proxy.grok.com/v1/billing. Workers strip XAI_API_KEY and GROK_API_KEY.",
         )
     if engine == "gemini":
         return SubscriptionProbe(
@@ -85,9 +80,8 @@ def subscription_probe(engine: str) -> SubscriptionProbe:
     if engine == "claude":
         return SubscriptionProbe(
             "claude",
-            False,
-            "Claude subscription admission is not implemented. The claude "
-            "engine name is not observed subscription evidence.",
+            True,
+            "Claude Code OAuth subscription admission reads claudeAiOauth from ~/.claude/.credentials.json (or macOS Keychain) and requires fresh 5-hour and weekly quota from https://api.anthropic.com/api/oauth/usage. Workers strip ANTHROPIC_API_KEY.",
         )
     return SubscriptionProbe(
         engine,
@@ -98,7 +92,6 @@ def subscription_probe(engine: str) -> SubscriptionProbe:
 
 # Auth names below are the ones this repository actually implements or documents.
 # Codex subscription credits and OpenAI API credit balance are different accounts.
-# Grok OAuth has no billing admission probe.
 HARNESSES: dict[str, HarnessCapability] = {
     "codex": HarnessCapability(
         engine="codex",
@@ -176,7 +169,7 @@ def provider_for_model(model: str) -> str:
         return "openai"
     if len(text) >= 2 and text[0] == "o" and text[1].isdigit():
         return "openai"
-    if text.startswith("claude") or text in {"opus", "sonnet", "haiku"}:
+    if text.startswith("claude") or text in {"opus", "sonnet", "haiku", "fable"}:
         return "anthropic"
     return "unspecified"
 
@@ -212,14 +205,6 @@ def assess_explicit_route(
         return _allowed(engine, canonical, "api", "google",
                         "Explicit Gemini AI Studio route with a separate credit ledger.")
     provider = provider_for_model(model)
-    if engine == "claude" or provider == "anthropic":
-        return _blocked(
-            engine or "claude",
-            model,
-            billing_route,
-            "anthropic" if provider == "unspecified" else provider,
-            "no Claude subscription is available. " + OPENROUTER_NOT_SELECTED,
-        )
     if engine in OPENROUTER_ENGINES:
         if billing_route != "api":
             return _blocked(
@@ -316,11 +301,6 @@ def choose_unspecified_route(
     """
     present = set(available)
     requested = billing_route or "subscription"
-    if originating == "claude" or provider == "anthropic":
-        return _blocked(
-            "", model, requested, provider,
-            "no Claude subscription is available. " + OPENROUTER_NOT_SELECTED,
-        )
     if provider == "openrouter":
         if not openrouter_consent:
             return _blocked(
@@ -391,7 +371,12 @@ def command_available(name: str, environ: Mapping[str, str]) -> bool:
         if _file_exists(environ.get("RINGER_GEMINI_BIN", ""), environ) or _file_exists(DEFAULT_AGY_BIN, environ):
             return True
     elif name == "claude":
-        if _file_exists(environ.get("RINGER_CLAUDE_BIN", ""), environ) or _file_exists(DEFAULT_CLAUDE_BIN, environ):
+        if (
+            _file_exists(environ.get("RINGER_CLAUDE_BIN", ""), environ)
+            or _file_exists(DEFAULT_CLAUDE_BIN, environ)
+            or _file_exists("/usr/lib/claude-code/claude", environ)
+            or _file_exists("/usr/bin/claude", environ)
+        ):
             return True
     path = environ.get("PATH")
     if path is None:

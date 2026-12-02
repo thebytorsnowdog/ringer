@@ -128,8 +128,10 @@ class CapabilityMatrixTests(unittest.TestCase):
             ("codex", "openrouter", "api", {"codex", "opencode"}, True, "allowed", "opencode", True),
             ("codex", "openrouter", "api", {"openrouter"}, True, "allowed", "openrouter", True),
             ("codex", "openai", "subscription", {"codex", "opencode"}, True, "allowed", "codex", False),
-            ("claude", "anthropic", "subscription", {"claude", "opencode"}, False, "blocked", "", False),
-            ("claude", "anthropic", "api", {"claude", "opencode"}, False, "blocked", "", False),
+            ("claude", "anthropic", "subscription", {"claude", "opencode"}, False, "allowed", "claude", False),
+            ("claude", "anthropic", "api", {"claude", "opencode"}, False, "blocked", "claude", False),
+            ("codex", "anthropic", "subscription", {"codex", "claude", "opencode"}, False, "allowed", "claude", False),
+            ("codex", "anthropic", "subscription", {"codex", "opencode"}, False, "blocked", "", False),
         ]
         for origin, provider, route, available, consent, status, engine, spends in cases:
             with self.subTest(origin=origin, provider=provider, route=route, available=sorted(available), consent=consent):
@@ -150,20 +152,37 @@ class CapabilityMatrixTests(unittest.TestCase):
                     self.assertIn("ChatGPT", decision.reason)
                     self.assertIn("api_key", decision.reason)
 
-    def test_claude_is_blocked_with_and_without_a_policy(self) -> None:
-        for loaded in (False, True):
-            decision = assess_explicit_route(
-                engine="claude", model="opus", billing_route="subscription",
-                billing_policy_loaded=loaded,
-            )
-            self.assertEqual("blocked", decision.status)
-            self.assertIn("no Claude subscription", decision.reason)
-        for engine, model in (("grok", "grok-4.7"), ("gemini", "gemini-4-argon-medium")):
+    def test_all_four_native_subscription_routes_are_allowed_and_api_is_blocked(self) -> None:
+        for engine, model in (
+            ("codex", "gpt-5.6-terra"),
+            ("claude", "opus"),
+            ("claude", "fable"),
+            ("gemini", "gemini-4-argon-medium"),
+            ("grok", "grok-4.7"),
+        ):
             for loaded in (False, True):
-                route = assess_explicit_route(
-                    engine=engine, model=model, billing_route="subscription", billing_policy_loaded=loaded,
-                )
-                self.assertEqual("blocked" if loaded and engine == "grok" else "allowed", route.status, engine)
+                with self.subTest(engine=engine, model=model, loaded=loaded):
+                    route = assess_explicit_route(
+                        engine=engine, model=model, billing_route="subscription", billing_policy_loaded=loaded,
+                    )
+                    self.assertEqual("allowed", route.status)
+                    self.assertEqual(engine, route.engine)
+                    self.assertEqual("subscription", route.billing_route)
+                    self.assertFalse(route.spends_openrouter)
+        for engine, model in (
+            ("claude", "opus"),
+            ("gemini", "gemini-4-argon-medium"),
+            ("grok", "grok-4.7"),
+        ):
+            for loaded in (False, True):
+                with self.subTest(engine=engine, route="api", loaded=loaded):
+                    blocked = assess_explicit_route(
+                        engine=engine, model=model, billing_route="api", billing_policy_loaded=loaded,
+                    )
+                    self.assertEqual("blocked", blocked.status)
+                    self.assertIn("no API-key route", blocked.reason)
+                    self.assertIn("OpenRouter was not selected", blocked.reason)
+                    self.assertFalse(blocked.spends_openrouter)
 
     def test_explicit_route_is_kept_or_blocked_without_a_substitute(self) -> None:
         kept = assess_explicit_route(
@@ -184,6 +203,8 @@ class CapabilityMatrixTests(unittest.TestCase):
             assess_explicit_route(engine="gemini", model="gemini-4-argon-medium", billing_route="api"),
             assess_explicit_route(engine="codex", model="gemini-3.8-flash-low", billing_route="subscription"),
             assess_explicit_route(engine="claude", model="opus", billing_route="api"),
+            assess_explicit_route(engine="claude", model="gpt-5.6-terra", billing_route="subscription"),
+            assess_explicit_route(engine="grok", model="grok-4.7", billing_route="api"),
         ]
         for decision in refused:
             with self.subTest(engine=decision.engine, model=decision.model, route=decision.billing_route):
@@ -299,7 +320,11 @@ class CapabilityMatrixTests(unittest.TestCase):
 
     def test_subscription_probes_do_not_infer_billing_from_names_or_secrets(self) -> None:
         secret = "xai-test-secret-not-a-subscription"
-        with patch.dict(os.environ, {"XAI_API_KEY": secret, "GEMINI_API_KEY": secret, "GOOGLE_API_KEY": secret}):
+        with patch.dict(os.environ, {
+            "XAI_API_KEY": secret, "GROK_API_KEY": secret,
+            "GEMINI_API_KEY": secret, "GOOGLE_API_KEY": secret,
+            "ANTHROPIC_API_KEY": secret,
+        }):
             grok = subscription_probe("grok")
             gemini = subscription_probe("gemini")
             claude = subscription_probe("claude")
@@ -307,22 +332,22 @@ class CapabilityMatrixTests(unittest.TestCase):
         self.assertTrue(codex.supported)
         self.assertIn("chatgpt", codex.reason)
         self.assertIn("api_key", codex.reason)
-        self.assertTrue(gemini.supported)
-        self.assertNotIn(secret, gemini.reason)
-        for probe in (grok, claude):
-            self.assertFalse(probe.supported)
+        for probe in (gemini, grok, claude):
+            self.assertTrue(probe.supported)
             self.assertNotIn(secret, probe.reason)
         self.assertIn("XAI_API_KEY", grok.reason)
+        self.assertIn("GROK_API_KEY", grok.reason)
         self.assertIn("auth.json", grok.reason)
+        self.assertIn("ANTHROPIC_API_KEY", claude.reason)
+        self.assertIn(".credentials.json", claude.reason)
         self.assertIn("keyring", gemini.reason)
         self.assertIn("GEMINI_API_KEY", gemini.reason)
-        loaded = assess_explicit_route(
-            engine="grok", model="grok-4.7", billing_route="subscription", billing_policy_loaded=True,
-        )
-        self.assertEqual("blocked", loaded.status)
-        self.assertIn("not subscription evidence", loaded.reason)
-        self.assertIn("OpenRouter was not selected", loaded.reason)
-        self.assertFalse(loaded.spends_openrouter)
+        for engine, model in (("grok", "grok-4.7"), ("claude", "opus")):
+            loaded = assess_explicit_route(
+                engine=engine, model=model, billing_route="subscription", billing_policy_loaded=True,
+            )
+            self.assertEqual("allowed", loaded.status)
+            self.assertFalse(loaded.spends_openrouter)
 
 
 class DispatchFailureTests(unittest.TestCase):
@@ -400,7 +425,7 @@ class DispatchFailureTests(unittest.TestCase):
         self.assertEqual(0, runtime.attempts)
         self.assertEqual("blocked", runtime.status)
         self.assertEqual("grok", runtime.task.engine)
-        self.assertIn("not subscription evidence", runtime.setup_error or "")
+        self.assertIn("subscription_auth_modes", runtime.setup_error or "")
         self.assertIn("OpenRouter was not selected", runtime.setup_error or "")
         self.assertNotIn(secret, runtime.setup_error or "")
         self.assertFalse(self.marker.exists())
@@ -409,15 +434,15 @@ class DispatchFailureTests(unittest.TestCase):
     def test_policy_loaded_native_routes_without_admission_do_not_run_or_fall_back(self) -> None:
         secret = "native-test-secret-not-a-subscription"
         cases = (
-            ("grok", "grok-4.7", "subscription", "not subscription evidence"),
-            ("grok", "grok-4.7", None, "not subscription evidence"),
+            ("grok", "grok-4.7", "subscription", "subscription_auth_modes"),
+            ("grok", "grok-4.7", None, "explicit billing_route"),
             ("grok", "grok-4.7", "api", "no API-key route"),
-            ("gemini", "gemini-4-argon-medium", "subscription", "keyring"),
+            ("gemini", "gemini-4-argon-medium", "subscription", "subscription_auth_modes"),
             ("gemini", "gemini-4-argon-medium", None, "explicit billing_route"),
             ("gemini", "gemini-4-argon-medium", "api", "no API-key route"),
-            ("claude", "opus", "subscription", "no Claude subscription"),
-            ("claude", "opus", None, "no Claude subscription"),
-            ("claude", "opus", "api", "no Claude subscription"),
+            ("claude", "opus", "subscription", "subscription_auth_modes"),
+            ("claude", "opus", None, "explicit billing_route"),
+            ("claude", "opus", "api", "no API-key route"),
         )
         for engine, model, route, reason in cases:
             with self.subTest(engine=engine, route=route):
@@ -493,7 +518,7 @@ class DispatchFailureTests(unittest.TestCase):
         self.assertFalse((self.root / "paid.txt").exists())
         self.assertFalse((self.root / "state" / "cost-reservations.json").exists())
 
-    def test_claude_without_a_policy_does_not_run(self) -> None:
+    def test_without_a_billing_policy_claude_runs_subscription_and_refuses_api(self) -> None:
         stub = self._stub("claude-open", "#!/bin/sh\nprintf 'ok\\n' > out.txt\n")
         manifest = ringer.Manifest.from_obj({
             "run_name": "claude-no-policy",
@@ -511,9 +536,25 @@ class DispatchFailureTests(unittest.TestCase):
             ),
         })
         runner = self._run(manifest, config)
-        self.assertEqual(0, runner.runtimes[0].attempts)
-        self.assertIn("no Claude subscription", runner.runtimes[0].setup_error or "")
-        self.assertFalse((self.root / "work-claude" / "one" / "out.txt").exists())
+        self.assertEqual("pass", runner.runtimes[0].status)
+        self.assertEqual(1, runner.runtimes[0].attempts)
+        self.assertEqual("DISABLED", runner.runtimes[0].billing.get("billing_status"))
+        self.assertTrue((self.root / "work-claude" / "one" / "out.txt").exists())
+
+        api_manifest = ringer.Manifest.from_obj({
+            "run_name": "claude-api-no-policy",
+            "workdir": str(self.root / "work-claude-api"),
+            "tasks": [{
+                "key": "one", "spec": "Write out.txt", "engine": "claude", "model": "opus",
+                "billing_route": "api", "max_attempts": 1,
+                "check": "grep -q ok out.txt", "expect_files": ["out.txt"],
+            }],
+        })
+        api_runner = self._run(api_manifest, config)
+        self.assertEqual(0, api_runner.runtimes[0].attempts)
+        self.assertEqual("blocked", api_runner.runtimes[0].status)
+        self.assertIn("no API-key route", api_runner.runtimes[0].setup_error or "")
+        self.assertFalse((self.root / "work-claude-api" / "one" / "out.txt").exists())
 
     def test_table_selects_glm_and_reserves_without_switching_a_quota_stop(self) -> None:
         paid = self._stub("paid-table", "#!/bin/sh\nprintf 'ok\\n' > out.txt\n")
@@ -712,10 +753,16 @@ class WrapperPreflightTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.bindir = self.root / "bin"
         self.bindir.mkdir()
+        self.sysbin = self.root / "sysbin"
+        self.sysbin.mkdir()
+        for tool in ("sh", "bash", "grep", "test", "cat", "ps", "env", "uname", "mkdir", "rm", "mktemp"):
+            resolved = shutil.which(tool, path="/usr/bin:/bin")
+            if resolved:
+                (self.sysbin / tool).symlink_to(resolved)
         self.home = self.root / "home"
         self.home.mkdir()
         self.env = {
-            "PATH": str(self.bindir) + os.pathsep + "/usr/bin:/bin",
+            "PATH": str(self.bindir) + os.pathsep + str(self.sysbin),
             "HOME": str(self.home),
         }
 
@@ -732,7 +779,7 @@ class WrapperPreflightTests(unittest.TestCase):
         taskdir = self.root / "task"
         taskdir.mkdir()
         env = os.environ.copy()
-        env["PATH"] = "/usr/bin:/bin"
+        env["PATH"] = str(self.sysbin)
         env["HOME"] = str(self.home)
         result = subprocess.run(
             ["/bin/bash", str(WRAPPER), str(taskdir), "--no-sandbox", "run", "-m", "openrouter/z-ai/glm-5.3-flash", "spec"],

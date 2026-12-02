@@ -25,7 +25,7 @@ def _check_cmd(subcommand: str, *args: str) -> str:
 
 
 def _engine_block(model: str, task_class: str) -> dict[str, object]:
-    """Choose the engine from the delegation table. OpenCode and Claude are refused."""
+    """Choose the engine from the delegation table. OpenCode is refused."""
     from ringer_capabilities import provider_for_model
     from decimal import Decimal
 
@@ -38,14 +38,12 @@ def _engine_block(model: str, task_class: str) -> dict[str, object]:
     )
 
     provider = provider_for_model(model)
-    if provider == "anthropic" or model.strip().lower() in {"opus", "sonnet", "haiku"}:
-        raise DiscoveryError("no Claude subscription is available")
     if task_class in {"coordination", "consequential"}:
         if canonical_shortlist_model(model) or provider == "openrouter":
             raise DiscoveryError("this class stays on the native subscription route")
-        engine = {"openai": "codex", "xai": "grok", "google": "gemini"}.get(provider)
+        engine = {"openai": "codex", "xai": "grok", "google": "gemini", "anthropic": "claude"}.get(provider)
         if engine is None:
-            raise DiscoveryError("name a codex, grok, or gemini model for this stage")
+            raise DiscoveryError("name a codex, grok, gemini, or claude model for this stage")
         return {
             "engine": engine,
             "model": model,
@@ -53,8 +51,8 @@ def _engine_block(model: str, task_class: str) -> dict[str, object]:
             "billing_route": "subscription",
             "timeout_s": 1800,
         }
-    if provider in {"openai", "xai", "google"}:
-        engine = {"openai": "codex", "xai": "grok", "google": "gemini"}[provider]
+    if provider in {"openai", "xai", "google", "anthropic"}:
+        engine = {"openai": "codex", "xai": "grok", "google": "gemini", "anthropic": "claude"}[provider]
         return {
             "engine": engine,
             "model": model,

@@ -108,11 +108,11 @@ are a swarm. `registry/delegation-matrix.json` chooses the engine from
 Subscription tasks use `billing_route: "subscription"` and
 `service_tier: "standard"`.
 
-- **Codex host, OpenAI models:** `engine: "codex"`. Subscription auth is ChatGPT login, not an OpenAI API key and not OpenAI API credit balance. API use is a separate `billing_route: "api"` with observed `api_key` auth, and it needs a billing policy file. Codex does not require OpenCode. When a billing policy is loaded, Codex is the native engine whose subscription probe can admit a worker.
-- **Grok host, xAI models:** `engine: "grok"` via `grok login` OAuth. That session does not authenticate OpenAI, Gemini, or OpenRouter. A loaded billing policy stops this route before a worker starts, because no subscription probe is implemented. Without a policy file that gate is off, and a subscription task can still start. It does not reserve paid spend.
-- **Gemini / Antigravity host, Google models:** `engine: "gemini"` (`engines/gemini_worker.py` execs `agy` and strips Gemini API keys). The `gemini` CLI is not this harness. A loaded billing policy stops this route before a worker starts, because no subscription probe is implemented. The keyring is not read. Without a policy file that gate is off, and a subscription task can still start. It does not reserve paid spend.
-- **Claude is not a worker route.** There is no Claude subscription. `engine: "claude"` and an Anthropic model are refused with or without a policy file.
-- **Hermes is retired.** It is not an engine. Older notes that mention it are historical.
+- **Codex host, OpenAI models:** `engine: "codex"`. Subscription admission requires `"chatgpt"` in `subscription_auth_modes` and observed ChatGPT login plus fresh, available quota, not an OpenAI API key and not OpenAI API credit balance; the subscription worker strips OpenAI and Codex API keys. API use is a separate `billing_route: "api"` with observed `api_key` auth, and it needs a billing policy file. Codex does not require OpenCode.
+- **Claude Code host, Anthropic models:** `engine: "claude"` (`sonnet`, `opus`, `haiku`, `fable`). Subscription admission requires `"claude"` in `subscription_auth_modes`, observed `~/.claude/.credentials.json` OAuth credentials, and fresh, available 5-hour and weekly quota. The worker strips `ANTHROPIC_API_KEY` and never passes `--bare`.
+- **Gemini / Antigravity host, Google models:** `engine: "gemini"` (`engines/gemini_worker.py` execs `agy` and strips `GEMINI_API_KEY` and `GOOGLE_API_KEY`). The `gemini` CLI is not this harness. Subscription admission requires `"antigravity"` in `subscription_auth_modes`, observed `agy` OAuth credentials, and fresh, available 5-hour and weekly `fetchQuotaStatus` quota. Standardise on Gemini 4 Carbon, Neon, and Hydrogen only (`gemini-3.8-flash` is retired). Opt-in `gemini-api` Google AI Studio credit fallback is separate API/credit usage governed by `cost-policy.json` (`gemini_credit_fallback`).
+- **Grok Build host, xAI models:** `engine: "grok"` (default `grok-4.7`) via `grok login` OAuth. That session does not authenticate OpenAI, Anthropic, Gemini, or OpenRouter. Subscription admission requires `"grok"` in `subscription_auth_modes`, observed `~/.grok/auth.json` OAuth credentials, and available xAI billing-period quota; the worker strips `XAI_API_KEY` and `GROK_API_KEY`.
+- **Hermes and Qwen are retired.** Neither is an active engine. Older notes that mention them are historical.
 
 **No automatic OpenRouter fallback.** A usage cap, missing binary, auth failure, or provider error stops the named route. Do not rewrite the task to `engine: "openrouter"` or `engine: "opencode"`. A cost-policy cap and `automatic_paid_fallback` are not approval to spend. The runner does not call `select_openrouter_fallback_model`.
 
@@ -170,7 +170,8 @@ automatic delegation, not a routine worker effort, and remains blocked until
 delegation ownership and accounting controls are verified. Standard service is
 the default and a host's high effort is never inherited. Fast requires existing
 explicit paid authority and is never inferred from effort. Require observed
-ChatGPT authentication and quota for subscription routes. There is no
+native OAuth authentication and quota for subscription routes (including
+ChatGPT authentication and quota for Codex). There is no
 automatic paid fallback or top-up. The example policy sets the monthly API
 cap to £0. Record any subscription fee in your local cost policy. The earlier
 job-specific Astra subscription restriction is historical and superseded by the policy above; it was not a
@@ -365,14 +366,15 @@ Run-level `"worktrees": true` gives each task an isolated git worktree of
    git diff --cached > <path-outside-worktree>.patch
    ```
 
-   Never export with a plain `git add -A`. On 16 Oct 2026 an older Claude
-   engine wrote `.runtime/` (CLAUDE_CONFIG_DIR and XDG dirs, including
+   Never export with a plain `git add -A`. On 16 Oct 2026 a Claude Code
+   worktree run wrote `.runtime/` (`CLAUDE_CONFIG_DIR` and XDG dirs, including
    `.credentials.json`) inside the worktree, and a plain sweep copied it
-   into a patch. Claude is unsupported now. The `git reset` drops a
-   `.runtime/` that a worker already
-   staged. This is the same staging the fix-swarm, test-hardening and
-   migration-swarm checks use. You apply and commit on your branch after
-   review.
+   into a patch. With `engine: "claude"`, `"gemini"`, `"codex"`, and `"grok"`
+   active on native OAuth subscriptions, always exclude `.runtime/` so
+   isolated session trees or credentials never enter exported patches. The
+   `git reset` drops a `.runtime/` that a worker already staged. This is the
+   same staging the fix-swarm, test-hardening and migration-swarm checks use.
+   You apply and commit on your branch after review.
 3. **Logs survive** (they go to `<workdir>/logs/`), so post-mortems work
    even on deleted worktrees.
 4. **Gitignored outputs silently vanish from patch exports.** `git add -A`

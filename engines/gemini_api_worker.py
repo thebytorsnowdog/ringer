@@ -27,11 +27,11 @@ DEFAULT_KEY_PATHS = (
 )
 
 _MODEL_ALIASES: dict[str, str] = {
-    "": "google/gemini-4-argon",
-    "auto": "google/gemini-4-argon",
-    "pro": "google/gemini-4-argon",
+    "": "google/gemini-4-carbon",
+    "auto": "google/gemini-4-carbon",
+    "pro": "google/gemini-4-carbon",
+    "gemini-pro": "google/gemini-4-carbon",
     "argon": "google/gemini-4-argon",
-    "gemini-pro": "google/gemini-4-argon",
     "gemini-4-argon": "google/gemini-4-argon",
     "gemini-4-argon-thinking": "google/gemini-4-argon",
     "neon": "google/gemini-4-neon",
@@ -40,11 +40,11 @@ _MODEL_ALIASES: dict[str, str] = {
     "gemini-4-carbon": "google/gemini-4-carbon",
     "hydrogen": "google/gemini-4-hydrogen",
     "gemini-4-hydrogen": "google/gemini-4-hydrogen",
-    "flash": "google/gemini-3.8-flash",
-    "flash-lite": "google/gemini-3.8-flash",
-    "gemini-flash": "google/gemini-3.8-flash",
-    "gemini-3.8-flash": "google/gemini-3.8-flash",
-    "gemini-3.8-flash-thinking": "google/gemini-3.8-flash",
+    "flash": "google/gemini-4-hydrogen",
+    "flash-lite": "google/gemini-4-hydrogen",
+    "gemini-flash": "google/gemini-4-hydrogen",
+    "gemini-3.8-flash": "google/gemini-4-hydrogen",
+    "gemini-3.8-flash-thinking": "google/gemini-4-hydrogen",
 }
 
 _EFFORT_SUFFIX_RE = re.compile(r"-(minimal|low|medium|high|xhigh|max)$")

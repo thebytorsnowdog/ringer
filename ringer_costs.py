@@ -189,9 +189,10 @@ def validate_cost_policy(raw: Any) -> dict[str, Any]:
         raise ValueError("automatic_paid_fallback must be boolean")
     if "gemini_credit_fallback" in raw and type(raw["gemini_credit_fallback"]) is not bool:
         raise ValueError("gemini_credit_fallback must be boolean")
+    allowed_modes = ("chatgpt", "antigravity", "claude", "grok")
     modes = raw.get("subscription_auth_modes", ["chatgpt"])
-    if not isinstance(modes, list) or any(mode not in ("chatgpt", "antigravity") for mode in modes):
-        raise ValueError("subscription_auth_modes may only contain chatgpt or antigravity")
+    if not isinstance(modes, list) or any(mode not in allowed_modes for mode in modes):
+        raise ValueError("subscription_auth_modes may only contain chatgpt, antigravity, claude or grok")
     age = raw.get("snapshot_max_age_seconds", 900)
     if _count(age) is None or age == 0:
         raise ValueError("snapshot_max_age_seconds must be a positive integer")
@@ -266,8 +267,8 @@ def inspect_usage_snapshot(snapshot: Any, *, now: datetime | None = None,
         if not isinstance(limits, dict) or not isinstance(limits.get(limit_key), dict):
             raise ValueError(f"{limit_key} quota limits are missing")
         limit = limits[limit_key]
-        if limit_key == "gemini" and limit.get("secondary") is None:
-            raise ValueError("Gemini weekly quota window is missing")
+        if limit_key in ("gemini", "claude") and limit.get("secondary") is None:
+            raise ValueError(f"{limit_key.capitalize()} weekly quota window is missing")
         spend = limit.get("spendControlReached")
         if spend is not None and type(spend) is not bool:
             raise ValueError("spendControlReached must be boolean or null")
@@ -787,14 +788,22 @@ def billing_preflight(*, engine: str, model: str | None, policy: Any,
         # An explicit OpenRouter task is API spend. A subscription label was refused above.
         if openrouter_task:
             route = "api"
-        if engine == "gemini" and route != "subscription":
-            return BillingDecision(False, "gemini has no API-key route", route)
+        if engine in {"gemini", "claude", "grok"} and route != "subscription":
+            return BillingDecision(False, f"{engine} has no API-key route", route)
         if route == "subscription":
             limit_key = "codex"
             if engine == "gemini":
                 if observed_auth_mode != "antigravity" or "antigravity" not in p["subscription_auth_modes"]:
                     return BillingDecision(False, "subscription requires observed Antigravity OAuth authentication", route)
                 limit_key = "gemini"
+            elif engine == "claude":
+                if observed_auth_mode != "claude" or "claude" not in p["subscription_auth_modes"]:
+                    return BillingDecision(False, "subscription requires observed Claude Code OAuth authentication", route)
+                limit_key = "claude"
+            elif engine == "grok":
+                if observed_auth_mode != "grok" or "grok" not in p["subscription_auth_modes"]:
+                    return BillingDecision(False, "subscription requires observed Grok OAuth authentication", route)
+                limit_key = "grok"
             elif engine not in {"codex", "chatgpt"} or observed_auth_mode != "chatgpt" or "chatgpt" not in p["subscription_auth_modes"]:
                 return BillingDecision(False, "subscription requires observed ChatGPT authentication", route)
             evidence = inspect_usage_snapshot(

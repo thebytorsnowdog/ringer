@@ -261,9 +261,9 @@ depend on the Claude binary. `ask` takes `--task-class`. Paid tasks need
   minimal diff that stayed inside the owned files. Probation for code-feature.
 - 2026-10-09 — code-feature (antigravity nudge hook, run rules-owner-followups): FAILED (Ringer timeout). The worker generated no files after 40 minutes, likely hanging on generation under `reasoning-effort high`, so I terminated it and reassigned the task.
 
-## claude opus, historical (Claude Code CLI 2.1.293, recorded while a claude.ai subscription existed)
+## claude opus (Claude Code CLI, claude.ai OAuth subscription)
 
-Claude is unsupported. The rows under this heading are evidence from those dates. Do not select `engine` `claude`.
+Claude Code subscription support (`engine: "claude"`) was reinstated on 2026-12-02 alongside Codex, Antigravity, and Grok Build (`claude` in `subscription_auth_modes`, `~/.claude/.credentials.json` OAuth and 5-hour/weekly quota admission probe, stripping `ANTHROPIC_API_KEY`). The October 2026 rows below, including the `.runtime/` worktree staging lessons, remain useful operational evidence.
 
 - 2026-10-16 — code-feature x2 (example-site-build, medium): 2/2 PASS on attempt 1 in parallel isolated snapshots (`backend-api` 392.1s, 16 new Python tests + 93 total pass; `frontend-ui` 127.7s, QML/JS view updates plus 50 JS state/logic assertions and `qmlformat`). Both workers stayed strictly inside their declared file ownership.
 

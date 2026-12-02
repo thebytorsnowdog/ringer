@@ -226,7 +226,7 @@ class DelegationMatrixTests(unittest.TestCase):
         self.assertEqual("1", decision.policy["run_api_cap_gbp"])
 
     def _engines(self) -> set[str]:
-        return {"codex", "grok", "gemini", "openrouter", "opencode"}
+        return {"codex", "grok", "gemini", "claude", "openrouter", "opencode"}
 
     def _paid(self):
         return policy(task_api_cap_gbp="0.25", paid_retries=False)
@@ -274,11 +274,17 @@ class DelegationMatrixTests(unittest.TestCase):
             policy=None, now=NOW,
         )
         self.assertEqual("grok", kept.engine)
-        with self.assertRaisesRegex(TableRouteError, "no Claude subscription"):
+        claude_kept = route_from_table(
+            engine="claude", model="opus", billing_route="subscription",
+            task_class="coordination", allowance=None, configured_engines=self._engines(),
+            policy=None, now=NOW,
+        )
+        self.assertEqual("claude", claude_kept.engine)
+        with self.assertRaisesRegex(TableRouteError, "subscription route"):
             route_from_table(
-                engine="claude", model="opus", billing_route="subscription",
-                task_class="", allowance=None, configured_engines=self._engines(),
-                policy=None,
+                engine="claude", model="opus", billing_route="api",
+                task_class="coordination", allowance=None, configured_engines=self._engines(),
+                policy=None, now=NOW,
             )
 
 

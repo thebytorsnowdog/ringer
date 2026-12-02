@@ -395,7 +395,7 @@ class TableRoute:
     reason: str
 
 
-_NATIVE_FOR_PROVIDER = {"openai": "codex", "xai": "grok", "google": "gemini"}
+_NATIVE_FOR_PROVIDER = {"openai": "codex", "xai": "grok", "google": "gemini", "anthropic": "claude"}
 _PAID_ENGINES = frozenset({"opencode", "openrouter"})
 _TABLE_CLASSES = frozenset({"bounded-detail", "coordination", "consequential"})
 
@@ -451,7 +451,7 @@ def _native_route(
         return TableRoute(required, model, route, task_class, f"{required} subscription route")
     if engine == "auto":
         raise TableRouteError("name the subscription model or a configured native engine")
-    if engine not in {"codex", "grok", "gemini"}:
+    if engine not in {"codex", "grok", "gemini", "claude"}:
         raise TableRouteError("name the subscription harness for this class")
     if engine not in configured_engines:
         raise TableRouteError(f"{engine} is not configured")
@@ -538,9 +538,6 @@ def route_from_table(
     from ringer_capabilities import provider_for_model
 
     provider = provider_for_model(model)
-    if engine == "claude" or provider == "anthropic":
-        from ringer_capabilities import OPENROUTER_NOT_SELECTED
-        raise TableRouteError("no Claude subscription is available. " + OPENROUTER_NOT_SELECTED)
     if task_class and task_class not in _TABLE_CLASSES:
         raise TableRouteError(f"unknown task_class {task_class!r}")
     paid = engine in _PAID_ENGINES or provider == "openrouter"

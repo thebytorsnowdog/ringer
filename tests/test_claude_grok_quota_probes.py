@@ -227,68 +227,66 @@ class GrokQuotaParserTests(unittest.TestCase):
 
 
 class OAuthCredentialAndTransportTests(unittest.IsolatedAsyncioTestCase):
-    def test_claude_credentials_file_keychain_and_secret_redaction(self):
-        secret_token = "sk-ant-oat01-super-secret-token"
-        api_secret = "sk-ant-api03-never-used"
-        with tempfile.TemporaryDirectory() as tmp:
-            cred_dir = Path(tmp)
-            future_ms = int((datetime.now(timezone.utc) + timedelta(hours=2)).timestamp() * 1000)
-            (cred_dir / ".credentials.json").write_text(
-                json.dumps({"claudeAiOauth": {"accessToken": secret_token, "expiresAt": future_ms}}),
-                encoding="utf-8",
-            )
-            with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(cred_dir), "ANTHROPIC_API_KEY": api_secret}):
-                self.assertEqual(secret_token, billing._read_claude_access_token(timeout_s=2))
+    def test_claude_credentials_file_keychain_and_redaction(self):
+        oauth_fixture = "fixture-claude-oauth"
+        env_fixture = "fixture-anthropic-unused"
+        future_ms = int((datetime.now(timezone.utc) + timedelta(hours=2)).timestamp() * 1000)
+        valid_json = json.dumps({"claudeAiOauth": {"accessToken": oauth_fixture, "expiresAt": future_ms}})
+        with (
+            patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": "/fixture/claude", "ANTHROPIC_API_KEY": env_fixture}),
+            patch.object(Path, "read_text", autospec=True, return_value=valid_json) as read_file,
+        ):
+            self.assertEqual(oauth_fixture, billing._read_claude_access_token(timeout_s=2))
+            read_file.assert_called_once_with(Path("/fixture/claude/.credentials.json"), encoding="utf-8")
 
-            past_ms = int((datetime.now(timezone.utc) - timedelta(minutes=5)).timestamp() * 1000)
-            (cred_dir / ".credentials.json").write_text(
-                json.dumps({"claudeAiOauth": {"accessToken": secret_token, "expiresAt": past_ms}}),
-                encoding="utf-8",
-            )
-            with patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(cred_dir), "ANTHROPIC_API_KEY": api_secret}):
-                with self.assertRaises(billing.AccountEvidenceError) as ctx:
-                    billing._read_claude_access_token(timeout_s=2)
-                self.assertIn("expired", str(ctx.exception))
-                self.assertNotIn(secret_token, str(ctx.exception))
-                self.assertNotIn(api_secret, str(ctx.exception))
+        past_ms = int((datetime.now(timezone.utc) - timedelta(minutes=5)).timestamp() * 1000)
+        expired_json = json.dumps({"claudeAiOauth": {"accessToken": oauth_fixture, "expiresAt": past_ms}})
+        with (
+            patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": "/fixture/claude", "ANTHROPIC_API_KEY": env_fixture}),
+            patch.object(Path, "read_text", autospec=True, return_value=expired_json),
+        ):
+            with self.assertRaises(billing.AccountEvidenceError) as ctx:
+                billing._read_claude_access_token(timeout_s=2)
+            self.assertIn("expired", str(ctx.exception))
+            self.assertNotIn(oauth_fixture, str(ctx.exception))
+            self.assertNotIn(env_fixture, str(ctx.exception))
 
-            (cred_dir / ".credentials.json").unlink()
-            with (
-                patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(cred_dir), "ANTHROPIC_API_KEY": api_secret}),
-                patch.object(billing.sys, "platform", "darwin"),
-                patch.object(
-                    billing.subprocess,
-                    "check_output",
-                    return_value=json.dumps({"claudeAiOauth": {"accessToken": secret_token}}),
-                ) as keychain,
-            ):
-                self.assertEqual(secret_token, billing._read_claude_access_token(timeout_s=2))
-                self.assertEqual("security", keychain.call_args.args[0][0])
+        with (
+            patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": "/fixture/claude", "ANTHROPIC_API_KEY": env_fixture}),
+            patch.object(Path, "read_text", side_effect=FileNotFoundError),
+            patch.object(billing.sys, "platform", "darwin"),
+            patch.object(
+                billing.subprocess,
+                "check_output",
+                return_value=json.dumps({"claudeAiOauth": {"accessToken": oauth_fixture}}),
+            ) as keychain,
+        ):
+            self.assertEqual(oauth_fixture, billing._read_claude_access_token(timeout_s=2))
+            self.assertEqual("security", keychain.call_args.args[0][0])
 
-    def test_grok_auth_json_expiry_and_secret_redaction(self):
-        secret_token = "grok-oauth-secret-value"
-        api_secret = "xai-api-secret-never-used"
-        with tempfile.TemporaryDirectory() as tmp:
-            grok_dir = Path(tmp)
-            future_iso = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
-            (grok_dir / "auth.json").write_text(
-                json.dumps({"https://api.x.ai": {"key": secret_token, "expires_at": future_iso}}),
-                encoding="utf-8",
-            )
-            with patch.dict(os.environ, {"GROK_HOME": str(grok_dir), "XAI_API_KEY": api_secret, "GROK_API_KEY": api_secret}):
-                self.assertEqual(secret_token, billing._read_grok_access_token(timeout_s=2))
+    def test_grok_auth_json_expiry_and_redaction(self):
+        oauth_fixture = "fixture-grok-oauth"
+        env_fixture = "fixture-xai-unused"
+        future_iso = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
+        valid_json = json.dumps({"https://api.x.ai": {"key": oauth_fixture, "expires_at": future_iso}})
+        with (
+            patch.dict(os.environ, {"GROK_HOME": "/fixture/grok", "XAI_API_KEY": env_fixture, "GROK_API_KEY": env_fixture}),
+            patch.object(Path, "read_text", autospec=True, return_value=valid_json) as read_file,
+        ):
+            self.assertEqual(oauth_fixture, billing._read_grok_access_token(timeout_s=2))
+            read_file.assert_called_once_with(Path("/fixture/grok/auth.json"), encoding="utf-8")
 
-            past_iso = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
-            (grok_dir / "auth.json").write_text(
-                json.dumps({"default": {"key": secret_token, "expires_at": past_iso}}),
-                encoding="utf-8",
-            )
-            with patch.dict(os.environ, {"GROK_HOME": str(grok_dir), "XAI_API_KEY": api_secret}):
-                with self.assertRaises(billing.AccountEvidenceError) as ctx:
-                    billing._read_grok_access_token(timeout_s=2)
-                self.assertIn("expired", str(ctx.exception))
-                self.assertNotIn(secret_token, str(ctx.exception))
-                self.assertNotIn(api_secret, str(ctx.exception))
+        past_iso = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+        expired_json = json.dumps({"default": {"key": oauth_fixture, "expires_at": past_iso}})
+        with (
+            patch.dict(os.environ, {"GROK_HOME": "/fixture/grok", "XAI_API_KEY": env_fixture}),
+            patch.object(Path, "read_text", autospec=True, return_value=expired_json),
+        ):
+            with self.assertRaises(billing.AccountEvidenceError) as ctx:
+                billing._read_grok_access_token(timeout_s=2)
+            self.assertIn("expired", str(ctx.exception))
+            self.assertNotIn(oauth_fixture, str(ctx.exception))
+            self.assertNotIn(env_fixture, str(ctx.exception))
 
     async def test_claude_and_grok_transport_headers_and_no_redirect(self):
         seen_urls: list[str] = []

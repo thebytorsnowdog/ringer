@@ -77,6 +77,8 @@ class ContributorCreditTests(unittest.TestCase):
                 continue
             if lowered.startswith(EXCLUDED_AUTHOR_PREFIXES):
                 continue
+            if lowered.endswith("[bot]"):  # dependabot[bot] and other GitHub Apps
+                continue
             if lowered not in section:
                 missing.append(f"commit author: {name}")
 

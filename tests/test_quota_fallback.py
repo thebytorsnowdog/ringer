@@ -320,7 +320,7 @@ class QuotaFallbackTests(unittest.TestCase):
         self.assertEqual("gemini-4-argon-high", gemini_mod.normalize_model("argon", "xhigh"))
 
         cmd, _env, target_cwd = gemini_mod.build_exec_args(
-            ["--cwd", str(self.root), "-m", "gemini-3.8-flash", "--effort", "low", "-p", "hello"]
+            ["--cwd", str(self.root), "-m", "gemini-3.8-flash", "--effort", "low", "--skip-permissions", "-p", "hello"]
         )
         self.assertIn("gemini-4-hydrogen-low", cmd)
         self.assertIn("--dangerously-skip-permissions", cmd)

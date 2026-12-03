@@ -135,8 +135,19 @@ def parse_args(argv: list[str]) -> tuple[str, str, str, str, list[str]]:
     return cwd, model, effort, spec, extra
 
 
+SKIP_PERMISSIONS_FLAG = "--skip-permissions"
+AGY_BYPASS_FLAG = "--dangerously-skip-permissions"
+
+
 def build_exec_args(argv: list[str]) -> tuple[list[str], dict[str, str], str]:
     cwd, model, effort, spec, extra = parse_args(argv)
+    # agy auto-approves every tool, including shell commands, only on explicit
+    # opt-in: Ringer passes --skip-permissions through full_access_args, or
+    # through sandbox_args when an outer sandbox (e.g. bwrap) is the boundary.
+    # agy's own --sandbox does not confine writes or network, so it is not one.
+    skip_permissions = SKIP_PERMISSIONS_FLAG in extra
+    extra = [arg for arg in extra if arg not in {SKIP_PERMISSIONS_FLAG, AGY_BYPASS_FLAG}]
+    access = [AGY_BYPASS_FLAG] if skip_permissions else ["--mode", "accept-edits"]
     if not spec:
         raise ValueError("gemini_worker: missing prompt (-p <spec>)")
     target_cwd = cwd or os.getcwd()
@@ -165,7 +176,7 @@ def build_exec_args(argv: list[str]) -> tuple[list[str], dict[str, str], str]:
         agy_effort,
         "--output-format",
         "stream-json",
-        "--dangerously-skip-permissions",
+        *access,
         "--disable-slash-commands",
         "--add-dir",
         target_cwd,

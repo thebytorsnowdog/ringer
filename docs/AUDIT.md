@@ -39,3 +39,8 @@ A search of Python, shell, TOML, YAML, and Markdown for key, password, secret, t
 The same command on the identity branch reported `Ran 583 tests in 59.584s`, OK, 7 skipped.
 
 Both runs were on Linux. The GitHub workflow also runs the suite on macOS. That job was not run here. The Windows job is non-blocking and was not run.
+
+## Advisory ignores (3 December 2026)
+
+`hud/.cargo/audit.toml` ignores **RUSTSEC-2024-0429** (unsound `glib::VariantStrIter` in glib 0.15–0.19). This is closed as a version-scan finding, not as unpatched code. Ringside vendors `hud/vendor/glib-0.18.5` with the gtk-rs-core #1343 fix, which `hud/tests/ringer_rust.rs` exercises on Linux. First-party production Rust does not call the affected API. There is no non-breaking upgrade to glib 0.20 while Tauri 2 still depends on gtk 0.18. See `hud/README.md` and the `[patch.crates-io]` comment in `hud/Cargo.toml`. Remove the ignore when the Linux dependency tree resolves to a fixed upstream release.
+

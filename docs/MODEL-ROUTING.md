@@ -144,11 +144,30 @@ A complete reusable example is in
 - Terra at medium effort for bounded everyday implementation.
 - Sol at medium or high effort for established complex implementation,
   integration and consequential accounting.
-- Astra at medium effort for coordination and architecture, high for complex
+- Astra (`gpt-latest-astra`) at medium effort for coordination and architecture, high for complex
   diagnosis, and xhigh or max for the hardest bounded unresolved decisions.
 
 Astra worker efforts are `low`, `medium`, `high`, `xhigh` and `max`;
 `minimal` and `none` are unsupported.
+
+Name Codex models by tier rather than by release. `gpt-latest-astra`,
+`gpt-latest-sol`, `gpt-latest-terra` and `gpt-latest-luna` resolve to the newest
+visible release of that tier, and `gpt-latest` resolves to the newest visible
+release of any tier (Codex's own priority order breaks a tie). They work in a
+task's `model` field, in `engines.codex.model_default`, in `ask --model` and in
+an assessment's `model` field.
+
+Resolution uses Codex's own catalogue, in this order: the file named by
+`RINGER_CODEX_MODELS_FILE`, `codex debug models` (binary from `RINGER_CODEX_BIN`
+or `PATH`), then `$CODEX_HOME/models_cache.json`. Ringer swaps the alias for the
+exact slug before building the worker command, so the command, billing,
+attribution and the scoreboard all record the model that ran, and an alias is
+never forwarded to a worker. An alias that cannot be resolved stops the task;
+there is no fallback to another model. Reasoning effort is separate and is still
+set explicitly per task. An exact slug such as `gpt-6.2-astra` still pins that
+release. Cost estimates remain keyed to exact verified identities, so a release
+without verified rates reports `UNKNOWN` cost rather than inheriting an older
+tier's rates.
 
 These are starting assignments, not benchmark conclusions. Explicit task
 overrides remain available when the assessment records the reason and evidence.

@@ -175,7 +175,11 @@ ChatGPT authentication and quota for Codex). There is no
 automatic paid fallback or top-up. The example policy sets the monthly API
 cap to £0. Record any subscription fee in your local cost policy. The earlier
 job-specific Astra subscription restriction is historical and superseded by the policy above; it was not a
-global promotion. Select an exact locally available model and effort per task. Never silently fall back to
+global promotion. Select a locally available model and effort per task. For Codex, prefer
+`gpt-latest-<tier>` (`gpt-latest-astra`, `-sol`, `-terra`, `-luna`) or `gpt-latest` over a release
+name: Ringer resolves it from the Codex model catalogue to the newest listed slug before dispatch,
+runs and records that exact slug, and fails closed if it cannot resolve. Name an exact slug only to
+pin a release deliberately. Never silently fall back to
 another model, billing route or service tier, or change budget caps.
 
 ## One job, one artifact

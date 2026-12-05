@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 
 ASSESSMENT_SCHEMA = "ringer-model-assessment/v1"
@@ -29,9 +30,20 @@ ASSESSMENT_FIELDS = {
 }
 ROOT_FIELDS = {"schema", "coordinator", "strategy", "tasks"}
 EFFORTS = {"minimal", "low", "medium", "high", "xhigh", "max"}
-RINGER_MODEL_EFFORTS = {
-    "gpt-6-astra": {"low", "medium", "high", "xhigh", "max"},
-}
+# Effort support is a property of the model tier, not of one release, so it
+# matches gpt-6-astra, gpt-6.2-astra and any later Astra slug.
+RINGER_MODEL_EFFORTS = (
+    (re.compile(r"^gpt-\d+(?:\.\d+)*-astra$"), frozenset({"low", "medium", "high", "xhigh", "max"})),
+)
+
+
+def supported_efforts_for(model: str) -> frozenset[str] | None:
+    for pattern, efforts in RINGER_MODEL_EFFORTS:
+        if pattern.match(model):
+            return efforts
+    return None
+
+
 SERVICE_TIERS = {"standard", "fast"}
 BILLING_ROUTES = {"subscription", "api"}
 
@@ -74,8 +86,14 @@ def _text(value: Any, path: str) -> str:
 def validate_model_assessment(
     raw: Any,
     routes: Iterable[ResolvedRoute],
+    *,
+    resolve_model: Callable[[str], str] | None = None,
 ) -> dict[str, dict[str, str]]:
-    """Validate one assessment against already resolved, command-backed routes."""
+    """Validate one assessment against already resolved, command-backed routes.
+
+    ``resolve_model`` turns a recorded symbolic model (gpt-latest-astra) into the
+    exact slug the command uses; exact slugs pass through unchanged.
+    """
     route_list = list(routes)
     if not isinstance(raw, dict):
         raise ModelAssessmentError(
@@ -128,6 +146,11 @@ def validate_model_assessment(
                 details.append(f"unknown {extra}")
             raise ModelAssessmentError(f"{path} fields are invalid: " + "; ".join(details))
         clean = {name: _text(row.get(name), f"{path}.{name}") for name in ASSESSMENT_FIELDS}
+        if resolve_model is not None:
+            try:
+                clean["model"] = resolve_model(clean["model"])
+            except ValueError as exc:
+                raise ModelAssessmentError(f"{path}.model: {exc}") from exc
         if clean["effort"] == "ultra":
             raise ModelAssessmentError(
                 f"{path}.effort ultra is blocked for routine Ringer workers until "
@@ -137,7 +160,7 @@ def validate_model_assessment(
             raise ModelAssessmentError(
                 f"{path}.effort must be one of {', '.join(sorted(EFFORTS))}"
             )
-        supported_efforts = RINGER_MODEL_EFFORTS.get(clean["model"])
+        supported_efforts = supported_efforts_for(clean["model"])
         if supported_efforts is not None and clean["effort"] not in supported_efforts:
             raise ModelAssessmentError(
                 f"{path}.effort {clean['effort']!r} is not supported for "

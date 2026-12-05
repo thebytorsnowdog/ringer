@@ -181,6 +181,14 @@ unchanged. Luna is out of routing: no task class, default or fallback selects
 it, and it runs only when a task names `gpt-latest-luna` explicitly. Reasoning effort is
 not part of the tier and is still set per task by the assessment.
 
+A recorded model assessment is bound to the model as the manifest wrote it. An
+alias (`gpt-latest-terra`) or a tier picked from `task_class` is hashed by its
+written form, so a new release does not make the binding stale; the exact slug
+that ran is still recorded on every attempt. An exact slug is hashed as itself,
+and changing a task's model after parsing still invalidates the binding. An
+assessment that records an exact slug stops with a route mismatch when the alias
+moves to a newer release, which is the prompt to reassess.
+
 Resolution uses Codex's own catalogue, in this order: the file named by
 `RINGER_CODEX_MODELS_FILE`, `codex debug models` (binary from `RINGER_CODEX_BIN`
 or `PATH`), then `$CODEX_HOME/models_cache.json`. Ringer swaps the alias for the

@@ -308,3 +308,62 @@ class LunaOutOfRouting(unittest.TestCase):
         for line in sample.splitlines():
             if line.strip().startswith("model_default"):
                 self.assertNotIn("luna", line)
+
+
+class AssessmentBindingTests(CatalogueTestCase):
+    """The execution binding hashes the alias as written, not the slug it resolved to."""
+
+    SPEC = {
+        "key": "t",
+        "spec": "Write a file.",
+        "check": "true",
+        "engine": "codex",
+        "expect_files": ["a.txt"],
+    }
+
+    def binding(self, **task) -> str:
+        return ringer.TaskSpec.from_obj({**self.SPEC, **task}).execution_binding
+
+    def newer_catalogue(self) -> dict:
+        extra = [
+            {"slug": "gpt-6.3-astra", "visibility": "list", "priority": 0},
+            {"slug": "gpt-6.2-terra", "visibility": "list", "priority": 0},
+        ]
+        return {"models": CATALOGUE["models"] + extra}
+
+    def test_alias_binding_survives_a_new_release(self) -> None:
+        self.use_catalogue()
+        before = self.binding(model="gpt-latest-terra")
+        self.assertEqual(ringer.TaskSpec.from_obj({**self.SPEC, "model": "gpt-latest-terra"}).model, "gpt-6.1-terra")
+        self.use_catalogue(self.newer_catalogue())
+        task = ringer.TaskSpec.from_obj({**self.SPEC, "model": "gpt-latest-terra"})
+        self.assertEqual(task.model, "gpt-6.2-terra")
+        self.assertEqual(task.execution_binding, before)
+
+    def test_tier_picked_by_task_class_survives_a_new_release(self) -> None:
+        self.use_catalogue()
+        before = self.binding(task_class="coordination")
+        self.use_catalogue(self.newer_catalogue())
+        task = ringer.TaskSpec.from_obj({**self.SPEC, "task_class": "coordination"})
+        self.assertEqual(task.model, "gpt-6.3-astra")
+        self.assertEqual(task.execution_binding, before)
+
+    def test_exact_slug_and_alias_bind_differently(self) -> None:
+        self.use_catalogue()
+        self.assertNotEqual(self.binding(model="gpt-6.1-terra"), self.binding(model="gpt-latest-terra"))
+        self.assertNotEqual(self.binding(model="gpt-6.1-terra"), self.binding(model="gpt-6.2-sol"))
+
+    def test_replacing_the_model_still_invalidates_the_binding(self) -> None:
+        import dataclasses
+
+        self.use_catalogue()
+        task = ringer.TaskSpec.from_obj({**self.SPEC, "model": "gpt-latest-terra"})
+        swapped = dataclasses.replace(task, model="gpt-6.2-sol")
+        self.assertNotEqual(swapped.execution_binding, task.execution_binding)
+
+    def test_template_manifest_assessment_binding_is_current(self) -> None:
+        self.use_catalogue()
+        raw = json.loads((ROOT / "templates/model-assessment/manifest.json").read_text(encoding="utf-8"))
+        manifest = ringer.Manifest.from_obj(raw)
+        recorded = raw["model_assessment"]["tasks"]["normalise-label"]["binding"]
+        self.assertEqual(manifest.tasks[0].execution_binding, recorded)

@@ -24,7 +24,7 @@
     "strategy": "Coordinator example gpt-latest-astra at medium effort records the fit judgement; use one bounded Terra worker (gpt-latest-terra, the floor tier) at low effort, then judge the output with the independent executable check. This is illustrative, not a global route change.",
     "tasks": {
       "normalise-label": {
-        "binding": "sha256:a46f61341775f48d47ce3a6e796fef8dff77d0423a8fc74b1b306a3a472b4a9f",
+        "binding": "sha256:bd80b667d11536a492b0071fbdcdee6a70d2d7296255ee210436e6ad8e18e275",
         "engine": "codex",
         "model": "gpt-latest-terra",
         "effort": "low",

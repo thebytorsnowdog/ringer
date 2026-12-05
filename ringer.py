@@ -1932,6 +1932,19 @@ class TaskSpec:
     task_spend_allowance_gbp: float | None = None
     evidence_kind: str = "job"
     assessment_binding: str = ""
+    # Set only when ``model`` was resolved from a gpt-latest alias or a task-class
+    # tier: ``model_written`` is what the manifest said (empty for a tier pick) and
+    # ``model_resolved`` the slug it produced. The execution binding hashes the
+    # written form, so a new release does not invalidate a recorded assessment.
+    model_written: str = ""
+    model_resolved: str = ""
+
+    @property
+    def binding_model(self) -> str:
+        """The model as the manifest wrote it, unless the model was changed since."""
+        if self.model_resolved and self.model == self.model_resolved:
+            return self.model_written
+        return self.model
 
     @property
     def execution_binding(self) -> str:
@@ -1954,7 +1967,7 @@ class TaskSpec:
             "full_access": self.full_access,
             "engine_args": list(self.engine_args),
             "verified": self.verified,
-            "model": self.model,
+            "model": self.binding_model,
             "task_class": self.task_class,
             "task_type": self.task_type,
             "check_timeout_s": self.check_timeout_s,
@@ -2031,7 +2044,9 @@ class TaskSpec:
         model = obj.get("model", "")
         if not isinstance(model, str):
             raise ValueError(f"task {key}: model must be a string (e.g. 'openrouter/z-ai/glm-5.2')")
+        model_written = model.strip()
         model = resolve_gpt_latest(model, required=False)
+        model_resolved = model.strip() if model.strip() != model_written else ""
         task_class = obj.get("task_class", "")
         if not isinstance(task_class, str):
             raise ValueError(f"task {key}: task_class must be a string")
@@ -2046,7 +2061,9 @@ class TaskSpec:
         if not model.strip() and engine == DEFAULT_ENGINE_NAME:
             # No explicit model: the task class picks the Codex tier, ahead of
             # engines.codex.model_default. An explicit model always wins.
-            model = resolve_gpt_latest(codex_tier_alias(task_class), required=False)
+            tier_alias = codex_tier_alias(task_class)
+            model = resolve_gpt_latest(tier_alias, required=False)
+            model_resolved = model.strip() if model.strip() != tier_alias else ""
         return cls(
             key=key,
             spec=spec,
@@ -2066,6 +2083,8 @@ class TaskSpec:
             **task_billing_fields(obj, key),
             evidence_kind="benchmark" if obj.get("benchmark") is not None else "job",
             assessment_binding=task_binding(obj),
+            model_written=model_written if model_resolved else "",
+            model_resolved=model_resolved,
         )
 
 

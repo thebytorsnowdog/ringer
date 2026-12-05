@@ -76,7 +76,7 @@ python3 ringer-discover.py choose-offer --write-root ./my-discovery --confirm 1
 
 python3 ringer-discover.py make-build-manifest \
   --write-root ./my-discovery \
-  --model gpt-5.6-sol \
+  --model gpt-latest-sol \
   --out ./my-discovery/build.json
 
 # After running the build manifest, merge the validated staged receipts

@@ -399,6 +399,24 @@ _NATIVE_FOR_PROVIDER = {"openai": "codex", "xai": "grok", "google": "gemini", "a
 _PAID_ENGINES = frozenset({"opencode", "openrouter"})
 _TABLE_CLASSES = frozenset({"bounded-detail", "coordination", "consequential"})
 
+# Codex model tier for each existing task class, used when a codex task names no
+# model. Terra is the faster, lower-cost tier, Sol sits between, Astra is the
+# highest-quality and slowest. This follows the provisional routing policy in
+# docs/MODEL-ROUTING.md: bounded work on Terra, consequential implementation on
+# Sol, coordination and architecture on Astra. The aliases are resolved to the
+# newest listed release by ringer_gpt_latest.py. An explicit task model, and any
+# task without a class, are never changed by this table.
+CODEX_TIER_ALIAS_FOR_CLASS = {
+    "bounded-detail": "gpt-latest-terra",
+    "consequential": "gpt-latest-sol",
+    "coordination": "gpt-latest-astra",
+}
+
+
+def codex_tier_alias(task_class: str) -> str:
+    """The gpt-latest tier alias for a task class, or "" when the class has none."""
+    return CODEX_TIER_ALIAS_FOR_CLASS.get((task_class or "").strip(), "")
+
 
 def cheapest_shortlist_model() -> str:
     """The shortlist model with the lower catalogue USD at the conservative token budget."""

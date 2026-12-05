@@ -47,6 +47,39 @@ confidence = "verified"
 source = "https://developers.openai.com/codex/models"
 last_verified = 2026-09-05
 
+# Newer Codex releases seen in the Codex model catalogue (`codex debug models`,
+# 2026-12-05). Pricing and capability research for these has not been done, so they
+# stay unverified. Manifests do not need to name them: gpt-latest and
+# gpt-latest-<tier> resolve to the newest listed release at dispatch time (see
+# ringer_gpt_latest.py), and the exact slug that ran is what gets recorded.
+[engines.codex.models."gpt-6.2-astra"]
+display = "GPT-6.2 Astra"
+lab = "OpenAI"
+confidence = "unverified"
+source = "codex debug models"
+last_verified = 2026-12-05
+
+[engines.codex.models."gpt-6.2-sol"]
+display = "GPT-6.2 Sol"
+lab = "OpenAI"
+confidence = "unverified"
+source = "codex debug models"
+last_verified = 2026-12-05
+
+[engines.codex.models."gpt-6.1-terra"]
+display = "GPT-6.1 Terra"
+lab = "OpenAI"
+confidence = "unverified"
+source = "codex debug models"
+last_verified = 2026-12-05
+
+[engines.codex.models."gpt-6-luna"]
+display = "GPT-6 Luna"
+lab = "OpenAI"
+confidence = "unverified"
+source = "codex debug models"
+last_verified = 2026-12-05
+
 [engines.grok]
 harness = "Grok Build CLI"
 access = "OAuth plan"

@@ -96,9 +96,16 @@ bin = "codex"
 # - {access_args}: expands to sandbox_args or full_access_args
 # - {model_args}: expands to "-m <model>" only when the manifest task sets
 #   "model" or this engine sets model_default; otherwise it expands to nothing,
-#   preserving Codex's configured default. Setting model_default = "gpt-5.6-sol"
+#   preserving Codex's configured default. Setting model_default = "gpt-latest-sol"
 #   pins the model instead of inheriting ~/.codex/config.toml drift and makes
-#   requested-model attribution explicit. JSON-only output is command-attested,
+#   requested-model attribution explicit. A task that sets task_class and no model
+#   takes its tier first (bounded-detail Terra, consequential Sol, coordination
+#   Astra; see docs/MODEL-ROUTING.md), so model_default is the medium default for
+#   unclassified tasks. "gpt-latest" and "gpt-latest-<tier>"
+#   (sol, terra, luna, astra) resolve to the newest model Codex lists, read from
+#   `codex debug models`, so the config does not need editing when a release
+#   changes; the exact slug is what the worker runs and what gets recorded. An
+#   exact slug such as "gpt-6.2-sol" still pins one release. JSON-only output is command-attested,
 #   not provider-verified. Billing requires the model explicitly on each task.
 # - {engine_args}: expands to the task's optional "engine_args" list. Ringer
 #   inserts the assessed effort and service setting here. Keep this placeholder

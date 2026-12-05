@@ -45,7 +45,8 @@ from ringer_billing import (
     gemini_fallback_enabled, task_billing_fields, usage_evidence, settle_admission,
 )
 from ringer_costs import GEMINI_CREDIT_LEDGER_FILE, SpendLedger, validate_cost_policy
-from ringer_delegation import TableRouteError, route_from_table
+from ringer_delegation import TableRouteError, codex_tier_alias, route_from_table
+from ringer_gpt_latest import resolve_model as resolve_gpt_latest
 from ringer_routing import (
     ASSESSMENT_SCHEMA,
     ModelAssessmentError,
@@ -1867,9 +1868,10 @@ def load_engines(raw: Any) -> dict[str, EngineConfig]:
                 raise ValueError(
                     f"engines.{clean_name}.model_report_regex must have a capture group"
                 )
-        model_default = str(
-            section.get("model_default", base.model_default if base else "")
-        ).strip()
+        model_default = resolve_gpt_latest(
+            str(section.get("model_default", base.model_default if base else "")).strip(),
+            required=False,
+        )
         effort_flag = str(
             section.get("effort_flag", base.effort_flag if base else "")
         ).strip()
@@ -2029,6 +2031,7 @@ class TaskSpec:
         model = obj.get("model", "")
         if not isinstance(model, str):
             raise ValueError(f"task {key}: model must be a string (e.g. 'openrouter/z-ai/glm-5.2')")
+        model = resolve_gpt_latest(model, required=False)
         task_class = obj.get("task_class", "")
         if not isinstance(task_class, str):
             raise ValueError(f"task {key}: task_class must be a string")
@@ -2040,6 +2043,10 @@ class TaskSpec:
         task_type = obj.get("task_type", "")
         if not isinstance(task_type, str):
             raise ValueError(f"task {key}: task_type must be a string")
+        if not model.strip() and engine == DEFAULT_ENGINE_NAME:
+            # No explicit model: the task class picks the Codex tier, ahead of
+            # engines.codex.model_default. An explicit model always wins.
+            model = resolve_gpt_latest(codex_tier_alias(task_class), required=False)
         return cls(
             key=key,
             spec=spec,
@@ -8053,7 +8060,9 @@ def validate_manifest_model_assessment(
                 service_tier=resolved_service,
             )
         )
-    validated = validate_model_assessment(manifest.model_assessment, routes)
+    validated = validate_model_assessment(
+        manifest.model_assessment, routes, resolve_model=resolve_gpt_latest
+    )
     if not config.allow_fast_service:
         for route in routes:
             require_permitted_service([route.service_tier], route.task_key)
@@ -8084,7 +8093,9 @@ def build_worker_command(
     service_tier: str = "",
 ) -> list[str]:
     access_args = engine.full_access_args if full_access else engine.sandbox_args
-    resolved_model = model or engine.model_default
+    # gpt-latest aliases become one exact slug here, so the command, billing and
+    # attribution all see the model that runs. An unresolvable alias raises.
+    resolved_model = resolve_gpt_latest(model or engine.model_default, required=True)
     assessed_args: tuple[str, ...] = ()
     joined_engine_args = "\n".join(engine_args)
     effort_flag = engine.effort_flag
@@ -9098,7 +9109,7 @@ def run_one_request(config: AppConfig, args: argparse.Namespace) -> int:
         if billing_route is None:
             raise ValueError("billing-enabled ask requires an explicit --billing-route for this engine")
     engine = config.engines.get(args.engine)
-    model = model or (engine.model_default if engine else "")
+    model = resolve_gpt_latest(model or (engine.model_default if engine else ""), required=False)
     if config.billing_policy_path is not None:
         if not model or not model.strip():
             raise ValueError(

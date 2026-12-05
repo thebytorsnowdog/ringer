@@ -21,7 +21,7 @@
   "model_assessment": {
     "schema": "ringer-model-assessment/v1",
     "coordinator": "codex-orchestrator",
-    "strategy": "Coordinator example gpt-6-astra at medium effort records the fit judgement; use one bounded Luna worker at low effort, then judge the output with the independent executable check. This is illustrative, not a global route change.",
+    "strategy": "Coordinator example gpt-latest-astra at medium effort records the fit judgement; use one bounded Luna worker at low effort, then judge the output with the independent executable check. This is illustrative, not a global route change.",
     "tasks": {
       "normalise-label": {
         "binding": "sha256:92892be6bb8dade57e8f9ffacfd2579fdc52d7d0ac063482b2f272e32ddd7c85",

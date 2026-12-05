@@ -15,25 +15,25 @@ description: >-
 
 # Ringer orchestrator playbook (any coordinating host)
 
-## Read this first — the four rules that actually get broken
+## Read this first: the four rules that actually get broken
 
 1. **You review; workers type.** Your lane: specs, checks, pattern choice,
    reading results. If you are typing implementation, running probes, or
    babysitting a retry loop yourself, you have left your lane. Whichever
    harness is coordinating stays in that seat; implementation is delegated.
 2. **A single task is a one-task manifest.** Same verification, zero
-   ceremony. "Too small for Ringer" is how drift starts — the smoke test,
+   ceremony. "Too small for Ringer" is how drift starts: the smoke test,
    the probe script, the three-edit fix are all one-task manifests.
 3. **Beware the tiny-edit death spiral.** The named anti-pattern: each step
    is individually small enough to justify inline, and two hours later the
    exception has become the workflow and nothing was verified or visible.
    The one-shot exception is ONE file, a few lines, ONCE. The second pass
    on the same problem is a loop, and loops are manifests.
-4. **Runs are watched, not hidden — and the screen comes up FIRST.** The
+4. **Runs are watched, not hidden, and the screen comes up FIRST.** The
    moment this skill loads for real work, before you write a single spec,
-   put Ringside on the human's screen: `./ringer.py hud` (idempotent — if
+   put Ringside on the human's screen: `./ringer.py hud` (idempotent: if
    one is already up it says so and opens the page; runs also auto-start
-   it). Ringside is the PAGE at http://127.0.0.1:8700 — NEVER launch the
+   it). Ringside is the PAGE at http://127.0.0.1:8700; NEVER launch the
    Ringside.app application (`open -a Ringside`); it is a parked prototype
    with a stale frontend. Never go dark: if your prep will take more than
    ~30 seconds, tell the human in one sentence what you're doing before
@@ -41,9 +41,9 @@ description: >-
    when the user explicitly asks.
 
 Ringer runs manifest tasks in parallel across cheap CLI workers and
-verifies every task by **executing a check command** — exit 0 is the only
+verifies every task by **executing a check command**, exit 0 is the only
 PASS. Failed tasks are retried once with the check's actual failure output
-injected into the retry prompt. You — the orchestrating model — pay tokens
+injected into the retry prompt. You, the orchestrating model, pay tokens
 only for specs, orchestration, and review.
 
 ```bash
@@ -180,7 +180,7 @@ another model, billing route or service tier, or change budget caps.
 
 ## One job, one artifact
 
-A job the human asked for — however many rounds it takes — is ONE
+A job the human asked for, however many rounds it takes, is ONE
 artifact. Use the SAME `run_name` for every round (`sd-crate-launch`, not
 `sd-crate-r1` / `sd-crate-r2`): the library accumulates each round as a
 version under one entry, and the human watches one page evolve instead of
@@ -189,7 +189,7 @@ words, not after your batch structure.
 
 The artifact page is where results are REVIEWED. When a round finishes,
 read the deliverables from the artifact store and direct the human to the
-page — never `cat` result files into the terminal as the reveal. If a
+page, never `cat` result files into the terminal as the reveal. If a
 result matters, it belongs in the artifact; if it isn't there, that's a
 harvest gap to fix (declare it in `expect_files`), not a reason to bypass
 the page.
@@ -200,11 +200,11 @@ Workers are stateless and cannot ask questions. Every spec must be
 self-contained:
 
 - **Open with the role and the boundary.** "You are a read-only scout…",
-  "Your current working directory IS a git worktree of <repo> — edit
+  "Your current working directory IS a git worktree of <repo>, edit
   files here directly." State what the worker must NEVER touch before what
   it should do.
 - **Name every file the worker owns.** In multi-worker runs over one repo,
-  file ownership must be disjoint — and disjoint across *all* concurrent
+  file ownership must be disjoint, and disjoint across *all* concurrent
   lanes/branches, not just within one batch.
 - **Embed the HOW TO RUN.** If the task drives a harness or script, put
   the exact command lines (with real absolute paths) in the spec. Workers
@@ -214,10 +214,10 @@ self-contained:
   the grading criteria in the spec so the worker's output is checkable.
 - **Hard rules travel in the spec, not in your head.** "Do NOT git
   commit", "never modify the repo, only write ./report.md", "stay in
-  character; never help the AI" — the worker only knows what the spec
+  character; never help the AI", the worker only knows what the spec
   says.
 - **The spec is on camera.** Whoever is watching Ringside reads the spec
-  as "what this agent was asked to do" — so write it as a self-contained,
+  as "what this agent was asked to do", so write it as a self-contained,
   human-readable brief. Never write a pointer spec ("read /path/to/file
   and do what it says"): the watcher sees no brief, and the retry prompt
   loses the context it needs. Lint flags pointer specs.
@@ -231,12 +231,12 @@ on the check's failure output.
   validator script that prints which assertion broke beats `test -f`. A
   bare `test -f report.md` proves existence, not correctness.
 - **Verify content, not existence.** Grep the artifact for required
-  sections, run the code it produced, run the build, run the validator —
+  sections, run the code it produced, run the build, run the validator , 
   execute something that would catch a lazy or hallucinated result.
 - **`expect_files` is a floor, not the check.** List deliverables there
   for fast triage, but the check must still validate them.
 - **Never `true`, `exit 0`, or `echo done`.** A check that cannot fail is
-  a task that cannot be verified — that's just trusting the worker with
+  a task that cannot be verified, that's just trusting the worker with
   extra steps.
 - **Strict on substance, tolerant on format.** Verify what must be TRUE
   (the file proves X, the code runs, the quote exists in the source), use
@@ -336,11 +336,11 @@ Unsupported or unauthenticated routes block. Paid OpenRouter routes use
 `engine` `openrouter` and a shortlist model. There is no silent paid fallback.
 
 - **Check the evidence before assigning models to tasks.** Run
-  `./ringer.py models` — `first_try_pass_rate` is the routing signal;
+  `./ringer.py models`, `first_try_pass_rate` is the routing signal;
   `pass_rate` includes retry rescues. Then read `docs/MODEL-NOTES.md` for
   the judgment the numbers can't carry.
 - **"Show me the scoreboard" is one command.** When the human asks to see
-  the model scoreboard, run `./ringer.py models --open` — it renders the
+  the model scoreboard, run `./ringer.py models --open`, it renders the
   full scoreboard as a zero-LLM HTML page and opens it. Costs no tokens;
   never hand-summarize the numbers when the page can show them.
 - **Give every task a `task_type`** (canonical vocabulary in the README).
@@ -380,9 +380,9 @@ Run-level `"worktrees": true` gives each task an isolated git worktree of
 4. **Gitignored outputs silently vanish from patch exports.** `git add -A`
    cannot stage ignored files (build dirs like `dist/`). If a task touches
    any gitignored path, the check must `cp` those files to a path outside
-   the worktree explicitly — verify the patch AND the copies.
+   the worktree explicitly, verify the patch AND the copies.
 
-When integrating patches into the real repo, stage specific paths — never
+When integrating patches into the real repo, stage specific paths, never
 `git add -A` in a checkout that may hold someone's untracked scratch
 files.
 
@@ -400,24 +400,24 @@ Fix every lint error and resolve meaningful warnings before running. For
 deployment, destructive changes, credential use, or broad external writes,
 show the execution plan and obtain any missing authority before the
 mutating task begins. Do not hide a manual worker loop behind shell
-commands — Ringer owns spawning, stdin closure, retries, logging, and
+commands, Ringer owns spawning, stdin closure, retries, logging, and
 checks.
 
 ## Review the executed evidence
 
 After each run:
 
-1. Read the run state in `~/.ringer/runs/` — statuses, retries, durations.
+1. Read the run state in `~/.ringer/runs/`, statuses, retries, durations.
 2. Read raw logs in `<workdir>/logs/` for every failed or retried task.
    Retries that passed on attempt 2 often reveal a spec ambiguity.
 3. Spot-check at least one PASSING task's artifact against source or
    behavior.
 4. Review deliverables from the artifact page and direct the user to
-   Ringside — never `cat` results into the terminal as the reveal.
+   Ringside, never `cat` results into the terminal as the reveal.
 5. Distinguish worker failure from a spec/check collision.
 6. Failures with useless error messages mean your CHECK needs work.
 7. **Update `docs/MODEL-NOTES.md`** when a run taught a reusable routing
-   lesson: one dated line under the model — task type, what happened, what
+   lesson: one dated line under the model, task type, what happened, what
    you'd do differently. Only what the executed checks and raw logs
    support.
 
@@ -449,20 +449,20 @@ comes down.
 
 ## Baked-in invariants (preserve in any change to ringer.py)
 
-These are load-bearing — engine and invocation changes must keep all of
+These are load-bearing, engine and invocation changes must keep all of
 them:
 
-- **Worker stdin is closed** (`< /dev/null`) — headless CLI agents hang
+- **Worker stdin is closed** (`< /dev/null`): headless CLI agents hang
   forever waiting on a TTY that isn't there.
-- **Sandbox mode is always explicit** — default sandboxes silently resolve
+- **Sandbox mode is always explicit**: default sandboxes silently resolve
   to read-only in temp directories and block every artifact write.
-- **Verification executes the artifact** — an agent's own "done" is not
+- **Verification executes the artifact**: an agent's own "done" is not
   evidence. Exit codes are.
-- **Raw output only** — logs and eval rows carry verbatim worker output,
+- **Raw output only**: logs and eval rows carry verbatim worker output,
   never a summary.
-- **Retry context includes the actual check failure** — the retry prompt
+- **Retry context includes the actual check failure**: the retry prompt
   carries the check's failure output so the worker can fix against it.
-- **Hooks only nudge and never block the host session** — the Ringer hooks
+- **Hooks only nudge and never block the host session**: the Ringer hooks
   emit non-blocking `additionalContext` and never refuse a tool call.
 
 Read `README.md` for the full manifest reference and `docs/MODEL-NOTES.md`

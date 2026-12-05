@@ -102,7 +102,7 @@ bin = "codex"
 #   takes its tier first (bounded-detail Terra, consequential Sol, coordination
 #   Astra; see docs/MODEL-ROUTING.md), so model_default is the medium default for
 #   unclassified tasks. "gpt-latest" and "gpt-latest-<tier>"
-#   (sol, terra, luna, astra) resolve to the newest model Codex lists, read from
+#   (terra, sol, astra; luna only when named, never by default) resolve to the newest model Codex lists, read from
 #   `codex debug models`, so the config does not need editing when a release
 #   changes; the exact slug is what the worker runs and what gets recorded. An
 #   exact slug such as "gpt-6.2-sol" still pins one release. JSON-only output is command-attested,

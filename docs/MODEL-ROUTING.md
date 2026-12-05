@@ -139,9 +139,8 @@ A complete reusable example is in
 
 - Deterministic tooling first for exact extraction, comparison, conversion and
   validation.
-- Luna at low or medium effort for small mechanical work with an independent
-  check.
-- Terra at medium effort for bounded everyday implementation.
+- Terra is the floor tier: low or medium effort for small mechanical work with
+  an independent check, and medium effort for bounded everyday implementation.
 - Sol at medium or high effort for established complex implementation,
   integration and consequential accounting.
 - Astra (`gpt-latest-astra`) at medium effort for coordination and architecture, high for complex
@@ -178,7 +177,8 @@ no `task_class` is not guessed at; it keeps `model_default`, so set
 `model_default = "gpt-latest-sol"` for a medium default. Tasks on other engines,
 and `engine = "auto"` routing (which sends `bounded-detail` to the approved
 OpenRouter shortlist only under an explicit billing policy and allowance), are
-unchanged. Luna stays available by naming `gpt-latest-luna`. Reasoning effort is
+unchanged. Luna is out of routing: no task class, default or fallback selects
+it, and it runs only when a task names `gpt-latest-luna` explicitly. Reasoning effort is
 not part of the tier and is still set per task by the assessment.
 
 Resolution uses Codex's own catalogue, in this order: the file named by

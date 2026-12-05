@@ -1,0 +1,10 @@
+# cargo-audit project config for the Ringside HUD.
+[advisories]
+# RUSTSEC-2024-0429 (glib 0.18 VariantStrIter unsoundness) is patched in the
+# vendored tree at vendor/glib-0.18.5 (gtk-rs-core #1343: let mut p / &mut p).
+# The crate version stays 0.18.5 because GTK 0.18 cannot take glib >= 0.20.
+# Version-only scanners still report the advisory; the patched code is what
+# Linux builds actually compile. First-party production Rust does not call
+# VariantStrIter; hud/tests/ringer_rust.rs exercises the fixed APIs.
+# Remove this ignore once Tauri's Linux tree resolves to a fixed upstream glib.
+ignore = ["RUSTSEC-2024-0429"]

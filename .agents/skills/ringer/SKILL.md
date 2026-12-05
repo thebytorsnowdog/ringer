@@ -159,10 +159,10 @@ non-model wrappers assess or stop; scripts run directly outside Ringer do not
 call a model. See `docs/MODEL-ROUTING.md` and
 `templates/model-assessment/manifest.json`.
 
-Use deterministic tooling first. Provisional Codex routing is Luna low/medium
-for mechanical work, Terra medium for bounded everyday implementation, Sol
-medium/high for established complex implementation, and Astra medium for
-coordination/architecture, high for complex diagnosis, or xhigh/max for the
+Use deterministic tooling first. Provisional Codex routing has Terra as the
+floor tier: Terra low/medium for mechanical work and medium for bounded everyday
+implementation, Sol medium/high for established complex implementation, and
+Astra medium for coordination/architecture, high for complex diagnosis, or xhigh/max for the
 hardest bounded unresolved decisions. Record an explicit reason for an
 override. Astra worker efforts are low, medium, high, xhigh and max; minimal
 and none are unsupported. Astra performance under Ringer is unproven. Astra `ultra` is Codex
@@ -176,7 +176,7 @@ automatic paid fallback or top-up. The example policy sets the monthly API
 cap to £0. Record any subscription fee in your local cost policy. The earlier
 job-specific Astra subscription restriction is historical and superseded by the policy above; it was not a
 global promotion. Select a locally available model and effort per task. For Codex, prefer
-`gpt-latest-<tier>` (`gpt-latest-astra`, `-sol`, `-terra`, `-luna`) or `gpt-latest` over a release
+`gpt-latest-<tier>` (`gpt-latest-astra`, `-sol`, `-terra`; `-luna` only when named, never by default) or `gpt-latest` over a release
 name: Ringer resolves it from the Codex model catalogue to the newest listed slug before dispatch,
 runs and records that exact slug, and fails closed if it cannot resolve. Name an exact slug only to
 pin a release deliberately. A codex task that sets `task_class` and no `model` is tiered

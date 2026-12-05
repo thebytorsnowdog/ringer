@@ -290,3 +290,21 @@ class TierByTaskClassTests(CatalogueTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LunaOutOfRouting(unittest.TestCase):
+    """Terra is the floor tier; Luna runs only when a task names it."""
+
+    def test_no_task_class_routes_to_luna_and_terra_is_the_floor(self) -> None:
+        from ringer_delegation import CODEX_TIER_ALIAS_FOR_CLASS
+
+        aliases = set(CODEX_TIER_ALIAS_FOR_CLASS.values())
+        self.assertNotIn("gpt-latest-luna", aliases)
+        self.assertIn("gpt-latest-terra", aliases)
+        self.assertEqual(CODEX_TIER_ALIAS_FOR_CLASS["bounded-detail"], "gpt-latest-terra")
+
+    def test_sample_config_default_is_not_luna(self) -> None:
+        sample = (ROOT / "config.sample.toml").read_text(encoding="utf-8")
+        for line in sample.splitlines():
+            if line.strip().startswith("model_default"):
+                self.assertNotIn("luna", line)

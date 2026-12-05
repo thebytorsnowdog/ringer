@@ -193,5 +193,100 @@ class RingerIntegrationTests(CatalogueTestCase):
         self.assertIsNone(supported_efforts_for("gpt-6.2-sol"))
 
 
+class TierByTaskClassTests(CatalogueTestCase):
+    SPEC = "Create the requested artifact in the current working directory, keep the change scoped."
+
+    def task(self, **extra: object) -> ringer.TaskSpec:
+        obj = {"key": "t", "spec": self.SPEC, "check": "true", "engine": "codex"}
+        obj.update(extra)
+        return ringer.TaskSpec.from_obj(obj)
+
+    def test_every_existing_task_class_maps_to_a_tier_and_nothing_else_does(self) -> None:
+        from ringer_delegation import CODEX_TIER_ALIAS_FOR_CLASS, codex_tier_alias, load_matrix
+
+        classes = {row["id"] for row in load_matrix()["classes"]}
+        self.assertEqual(set(CODEX_TIER_ALIAS_FOR_CLASS), classes)
+        self.assertEqual(codex_tier_alias("bounded-detail"), "gpt-latest-terra")
+        self.assertEqual(codex_tier_alias("consequential"), "gpt-latest-sol")
+        self.assertEqual(codex_tier_alias("coordination"), "gpt-latest-astra")
+        self.assertEqual(codex_tier_alias(""), "")
+        self.assertEqual(codex_tier_alias("unknown"), "")
+
+    def test_codex_task_without_a_model_gets_the_tier_for_its_class(self) -> None:
+        self.use_catalogue()
+        self.assertEqual(self.task(task_class="bounded-detail").model, "gpt-6.1-terra")
+        self.assertEqual(self.task(task_class="consequential").model, "gpt-6.2-sol")
+        self.assertEqual(self.task(task_class="coordination").model, "gpt-6.2-astra")
+
+    def test_explicit_model_beats_the_tier(self) -> None:
+        self.use_catalogue()
+        self.assertEqual(self.task(task_class="coordination", model="gpt-6-sol").model, "gpt-6-sol")
+        self.assertEqual(self.task(task_class="coordination", model="gpt-latest-luna").model, "gpt-6-luna")
+
+    def test_task_without_a_class_keeps_the_engine_default_path(self) -> None:
+        self.use_catalogue()
+        self.assertEqual(self.task().model, "")
+
+    def test_other_engines_and_auto_routing_are_unchanged(self) -> None:
+        self.use_catalogue()
+        self.assertEqual(self.task(engine="opencode", task_class="bounded-detail").model, "")
+        self.assertEqual(self.task(engine="openrouter", task_class="bounded-detail").model, "")
+        auto = ringer.TaskSpec.from_obj({"key": "t", "spec": self.SPEC, "check": "true", "task_class": "bounded-detail"})
+        self.assertEqual((auto.engine, auto.model), ("auto", ""))
+
+    def test_class_tier_beats_model_default_in_the_worker_command(self) -> None:
+        self.use_catalogue()
+        engine = ringer.EngineConfig(
+            name="codex", bin="/usr/local/bin/codex",
+            args_template=("exec", "{model_args}", "{engine_args}", "{spec}"),
+            full_access_args=(), sandbox_args=(), token_regex=None,
+            model_default=latest.resolve_model("gpt-latest-sol"),
+        )
+        for task_class, expected in (("bounded-detail", "gpt-6.1-terra"), ("coordination", "gpt-6.2-astra")):
+            task = self.task(task_class=task_class)
+            command = ringer.build_worker_command(
+                engine, taskdir=Path("/tmp/x"), spec=task.spec, full_access=False,
+                model=task.model, reasoning_effort="high",
+            )
+            self.assertEqual(command[command.index("-m") + 1], expected)
+            self.assertIn("model_reasoning_effort=high", command)
+        unclassified = self.task()
+        command = ringer.build_worker_command(
+            engine, taskdir=Path("/tmp/x"), spec=unclassified.spec, full_access=False, model=unclassified.model,
+        )
+        self.assertEqual(command[command.index("-m") + 1], "gpt-6.2-sol")
+
+    def test_unresolvable_tier_stops_the_task_with_no_fallback(self) -> None:
+        self.use_catalogue({"models": [{"slug": "gpt-6.2-sol", "visibility": "list", "priority": 1}]})
+        task = self.task(task_class="coordination")
+        self.assertEqual(task.model, "gpt-latest-astra")
+        engine = ringer.EngineConfig(
+            name="codex", bin="/usr/local/bin/codex",
+            args_template=("exec", "{model_args}", "{spec}"),
+            full_access_args=(), sandbox_args=(), token_regex=None,
+        )
+        with self.assertRaises(ModelAliasError):
+            ringer.build_worker_command(
+                engine, taskdir=Path("/tmp/x"), spec=task.spec, full_access=False, model=task.model,
+            )
+
+    def test_table_accepts_the_tiered_codex_route_on_the_subscription(self) -> None:
+        from ringer_delegation import route_from_table
+
+        for task_class, model in (("bounded-detail", "gpt-6.1-terra"), ("consequential", "gpt-6.2-sol"),
+                                  ("coordination", "gpt-6.2-astra")):
+            route = route_from_table(
+                engine="codex", model=model, billing_route=None, task_class=task_class,
+                allowance=None, configured_engines={"codex"}, policy=None,
+            )
+            self.assertEqual((route.engine, route.model), ("codex", model))
+            self.assertIn(route.billing_route, (None, "subscription"))
+
+    def test_tier_choice_does_not_change_effort_rules(self) -> None:
+        self.assertEqual(supported_efforts_for("gpt-6.2-astra"), {"low", "medium", "high", "xhigh", "max"})
+        self.assertIsNone(supported_efforts_for("gpt-6.2-sol"))
+        self.assertIsNone(supported_efforts_for("gpt-6.1-terra"))
+
+
 if __name__ == "__main__":
     unittest.main()

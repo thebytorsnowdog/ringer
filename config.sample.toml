@@ -98,7 +98,10 @@ bin = "codex"
 #   "model" or this engine sets model_default; otherwise it expands to nothing,
 #   preserving Codex's configured default. Setting model_default = "gpt-latest-sol"
 #   pins the model instead of inheriting ~/.codex/config.toml drift and makes
-#   requested-model attribution explicit. "gpt-latest" and "gpt-latest-<tier>"
+#   requested-model attribution explicit. A task that sets task_class and no model
+#   takes its tier first (bounded-detail Terra, consequential Sol, coordination
+#   Astra; see docs/MODEL-ROUTING.md), so model_default is the medium default for
+#   unclassified tasks. "gpt-latest" and "gpt-latest-<tier>"
 #   (sol, terra, luna, astra) resolve to the newest model Codex lists, read from
 #   `codex debug models`, so the config does not need editing when a release
 #   changes; the exact slug is what the worker runs and what gets recorded. An

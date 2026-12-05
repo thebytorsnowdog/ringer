@@ -45,7 +45,7 @@ from ringer_billing import (
     gemini_fallback_enabled, task_billing_fields, usage_evidence, settle_admission,
 )
 from ringer_costs import GEMINI_CREDIT_LEDGER_FILE, SpendLedger, validate_cost_policy
-from ringer_delegation import TableRouteError, route_from_table
+from ringer_delegation import TableRouteError, codex_tier_alias, route_from_table
 from ringer_gpt_latest import resolve_model as resolve_gpt_latest
 from ringer_routing import (
     ASSESSMENT_SCHEMA,
@@ -2043,6 +2043,10 @@ class TaskSpec:
         task_type = obj.get("task_type", "")
         if not isinstance(task_type, str):
             raise ValueError(f"task {key}: task_type must be a string")
+        if not model.strip() and engine == DEFAULT_ENGINE_NAME:
+            # No explicit model: the task class picks the Codex tier, ahead of
+            # engines.codex.model_default. An explicit model always wins.
+            model = resolve_gpt_latest(codex_tier_alias(task_class), required=False)
         return cls(
             key=key,
             spec=spec,

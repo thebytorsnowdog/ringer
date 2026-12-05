@@ -179,7 +179,9 @@ global promotion. Select a locally available model and effort per task. For Code
 `gpt-latest-<tier>` (`gpt-latest-astra`, `-sol`, `-terra`, `-luna`) or `gpt-latest` over a release
 name: Ringer resolves it from the Codex model catalogue to the newest listed slug before dispatch,
 runs and records that exact slug, and fails closed if it cannot resolve. Name an exact slug only to
-pin a release deliberately. Never silently fall back to
+pin a release deliberately. A codex task that sets `task_class` and no `model` is tiered
+automatically: `bounded-detail` runs on Terra (faster, lower cost), `consequential` on Sol
+(between), `coordination` on Astra (highest quality, slowest). An explicit `model` always wins. Never silently fall back to
 another model, billing route or service tier, or change budget caps.
 
 ## One job, one artifact

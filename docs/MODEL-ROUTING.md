@@ -157,6 +157,30 @@ release of any tier (Codex's own priority order breaks a tie). They work in a
 task's `model` field, in `engines.codex.model_default`, in `ask --model` and in
 an assessment's `model` field.
 
+### Tier by task class
+
+When a task runs on the `codex` engine and names no `model`, its existing
+`task_class` picks the tier. The mapping lives in
+`CODEX_TIER_ALIAS_FOR_CLASS` in `ringer_delegation.py`, next to the delegation
+table's classes, and follows the policy below. Terra is the faster, lower-cost
+tier, Sol sits between, Astra is the highest quality and slowest.
+
+| `task_class` | Alias | Tier |
+|---|---|---|
+| `bounded-detail` | `gpt-latest-terra` | simple, bounded work |
+| `consequential` | `gpt-latest-sol` | medium: implementation that touches auth, money, deletion or publication |
+| `coordination` | `gpt-latest-astra` | hardest: coordination and architecture |
+
+Order of precedence for a codex task: an explicit task `model` (including any
+alias or exact slug), then the tier for its `task_class`, then
+`engines.codex.model_default`, then Codex's own configured default. A task with
+no `task_class` is not guessed at; it keeps `model_default`, so set
+`model_default = "gpt-latest-sol"` for a medium default. Tasks on other engines,
+and `engine = "auto"` routing (which sends `bounded-detail` to the approved
+OpenRouter shortlist only under an explicit billing policy and allowance), are
+unchanged. Luna stays available by naming `gpt-latest-luna`. Reasoning effort is
+not part of the tier and is still set per task by the assessment.
+
 Resolution uses Codex's own catalogue, in this order: the file named by
 `RINGER_CODEX_MODELS_FILE`, `codex debug models` (binary from `RINGER_CODEX_BIN`
 or `PATH`), then `$CODEX_HOME/models_cache.json`. Ringer swaps the alias for the

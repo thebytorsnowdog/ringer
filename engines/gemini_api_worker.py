@@ -27,10 +27,10 @@ DEFAULT_KEY_PATHS = (
 )
 
 _MODEL_ALIASES: dict[str, str] = {
-    "": "google/gemini-4-carbon",
-    "auto": "google/gemini-4-carbon",
-    "pro": "google/gemini-4-carbon",
-    "gemini-pro": "google/gemini-4-carbon",
+    "": "google/gemini-4-neon",
+    "auto": "google/gemini-4-neon",
+    "pro": "google/gemini-4-neon",
+    "gemini-pro": "google/gemini-4-neon",
     "argon": "google/gemini-4-argon",
     "gemini-4-argon": "google/gemini-4-argon",
     "gemini-4-argon-thinking": "google/gemini-4-argon",

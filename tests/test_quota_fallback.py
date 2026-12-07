@@ -305,8 +305,8 @@ class QuotaFallbackTests(unittest.TestCase):
         self.assertEqual("gemini-4-hydrogen-xhigh", gemini_mod.normalize_model("gemini-4-hydrogen", "max"))
         self.assertEqual("gemini-4-hydrogen-xhigh", gemini_mod.normalize_model("gemini-4-hydrogen-xhigh", "low"))
 
-        self.assertEqual("gemini-4-carbon-medium", gemini_mod.normalize_model("", "medium"))
-        self.assertEqual("gemini-4-carbon-high", gemini_mod.normalize_model("pro", "high"))
+        self.assertEqual("gemini-4-neon-medium", gemini_mod.normalize_model("", "medium"))
+        self.assertEqual("gemini-4-neon-high", gemini_mod.normalize_model("pro", "high"))
         self.assertEqual("gemini-4-carbon-high", gemini_mod.normalize_model("carbon", "xhigh"))
         self.assertEqual("gemini-4-carbon-low", gemini_mod.normalize_model("gemini-4-carbon", "minimal"))
         self.assertEqual("gemini-4-carbon-medium", gemini_mod.normalize_model("gemini-4-carbon-medium", "high"))
@@ -329,7 +329,7 @@ class QuotaFallbackTests(unittest.TestCase):
         default_cmd, _default_env, _default_cwd = gemini_mod.build_exec_args(
             ["--cwd", str(self.root), "-p", "hello"]
         )
-        self.assertIn("gemini-4-carbon-medium", default_cmd)
+        self.assertIn("gemini-4-neon-medium", default_cmd)
 
         self.assertEqual("z-ai/glm-5.3-flash", or_mod.strip_openrouter_prefix("openrouter/z-ai/glm-5.3-flash"))
         self.assertEqual("z-ai/glm-5.3", or_mod.strip_openrouter_prefix("z-ai/glm-5.3"))

@@ -10,7 +10,7 @@
 [engines.codex]
 harness = "Codex CLI"
 access = "OAuth plan"
-default_model_key = "gpt-5.5"
+default_model_key = "gpt-6.2-sol"
 
 [engines.codex.models."gpt-5.5"]
 display = "GPT-5.5"
@@ -83,7 +83,7 @@ last_verified = 2026-12-05
 [engines.grok]
 harness = "Grok Build CLI"
 access = "OAuth plan"
-default_model_key = "grok-build"
+default_model_key = "grok-4.7"
 
 [engines.grok.models."grok-build"]
 # "Grok Build" is the HARNESS (the CLI product), never a model name. The CLI
@@ -114,7 +114,7 @@ last_verified = 2026-12-02
 [engines.gemini]
 harness = "Antigravity CLI"
 access = "OAuth plan"
-default_model_key = "gemini-4-carbon"
+default_model_key = "gemini-4-neon"
 
 [engines.gemini.models."gemini-4-carbon"]
 display = "Gemini 4 Carbon"

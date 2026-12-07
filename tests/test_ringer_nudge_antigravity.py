@@ -82,7 +82,8 @@ class AntigravityNudgeHookTests(unittest.TestCase):
         self.assertNotIn("ephemeralMessage", steps[0])
         message = steps[0]["systemMessage"]["systemMessage"]
         self.assertIn("Ringer", message)
-        self.assertIn("a single task is a one-task manifest", message)
+        self.assertIn("check: a single task is a one-task manifest", message)
+        self.assertNotIn("\u2014", message)
         self.assertIn("explicitly asked for inline work, that request wins", message)
         self.assertIn("never authorises a model, paid spend or broader access", message)
         return message

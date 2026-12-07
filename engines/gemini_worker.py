@@ -62,7 +62,16 @@ def normalize_model(model: str, effort: str) -> str:
     extended_tier = EXTENDED_EFFORT_LEVEL_MAP.get(effort_clean, "medium")
     if clean in EXPLICIT_AGY_MODELS:
         return clean
-    if clean in {"neon", "gemini-4-neon"}:
+    if clean in {
+        "",
+        "pro",
+        "auto",
+        "neon",
+        "gemini-4-neon",
+        "gemini-pro",
+        "gemini-2.5-pro",
+        "gemini-3.1-pro-preview",
+    }:
         return f"gemini-4-neon-{extended_tier}"
     if clean in {"gemini-3.8-flash-low", "gemini-3.8-flash-medium", "gemini-3.8-flash-high"}:
         suffix = clean.removeprefix("gemini-3.8-flash-")
@@ -78,16 +87,7 @@ def normalize_model(model: str, effort: str) -> str:
         "gemini-3.8-flash-thinking",
     }:
         return f"gemini-4-hydrogen-{extended_tier}"
-    if clean in {
-        "",
-        "pro",
-        "auto",
-        "carbon",
-        "gemini-4-carbon",
-        "gemini-pro",
-        "gemini-2.5-pro",
-        "gemini-3.1-pro-preview",
-    }:
+    if clean in {"carbon", "gemini-4-carbon"}:
         return f"gemini-4-carbon-{tier}"
     if clean in {"argon", "gemini-4-argon", "gemini-4-argon-thinking"}:
         return f"gemini-4-argon-{tier}"
@@ -96,7 +96,7 @@ def normalize_model(model: str, effort: str) -> str:
 
 def parse_args(argv: list[str]) -> tuple[str, str, str, str, list[str]]:
     cwd = ""
-    model = "gemini-4-carbon"
+    model = "gemini-4-neon"
     effort = "medium"
     spec = ""
     extra: list[str] = []

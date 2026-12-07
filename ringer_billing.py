@@ -6,6 +6,7 @@ Account replies are reduced to auth/plan/quota before crossing this boundary.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import http.client
 import json
@@ -303,6 +304,14 @@ def parse_gemini_quota_status(payload: Any, *, now: datetime | None = None) -> d
     }
 
 
+def _decode_keyring_json(raw: str) -> Any:
+    text = raw.strip()
+    prefix = "go-keyring-base64:"
+    if text.startswith(prefix):
+        text = base64.b64decode(text.removeprefix(prefix)).decode("utf-8")
+    return json.loads(text)
+
+
 def _read_antigravity_access_token(*, timeout_s: float) -> str:
     """Read the agy OAuth session from the OS keyring or its local token file."""
     lookup_cmd = (
@@ -316,11 +325,11 @@ def _read_antigravity_access_token(*, timeout_s: float) -> str:
             lookup_cmd, text=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             timeout=min(timeout_s, 3.0),
         )
-        data = json.loads(raw)
+        data = _decode_keyring_json(raw)
     if not isinstance(data, dict):
         agy_dir = Path(os.environ.get("AGY_DIR") or (Path.home() / ".gemini" / "antigravity-cli"))
         with contextlib.suppress(OSError, ValueError, RecursionError):
-            data = json.loads((agy_dir / "antigravity-oauth-token").read_text(encoding="utf-8"))
+            data = _decode_keyring_json((agy_dir / "antigravity-oauth-token").read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise AccountEvidenceError("Antigravity keyring or local OAuth login is missing or locked")
     token = data.get("access_token")

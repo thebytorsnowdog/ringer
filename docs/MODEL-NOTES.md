@@ -440,3 +440,9 @@ Evidence: ~/Work/GitHub/hermes-operational-audit-2026-10-16/benefit-update/FINAL
 
 ## gemini-4-hydrogen-high (gemini subscription worker)
 - 2026-12-05 content x10 (`lantern-and-bell-chapters`, one Daggerheart chapter JSON each, 6,400 to 9,900 words): Ringer recorded all 10 as FAIL because the check sandbox could not see the validator at an absolute repo path outside `{taskdir}` (MODULE_NOT_FOUND). The coordinator reran the same validator on the host and all 10 passed (schema, SRD names, Battle Points, flags, size); prose quality good on review. Lesson for check authors: copy the validator and its data into the task dir (or grant the path) and run `--baseline` against a sample file, which would have shown the collision before any worker spent tokens.
+
+## 2026-12-08: survey-line-v2 (static site restyles, gemini-4-neon-high)
+
+- Ringer checks run in a sandbox with no network that sees only `check_read_paths`. A check that calls a harness outside the worktree, starts an HTTP server or drives Chrome fails with exit 127 or a socket error, whatever the worker did. Round 1 failed 4/4 this way while the host re-run passed 4/4.
+- Pattern that works: the worker runs the full check itself (render included) and stamps the sources it rendered with a hash; the Ringer check runs a static mode that re-runs the offline gates and verifies the stamp against the current files. Round 2: 4/4 first-attempt PASS.
+- Neon high handled four disjoint site restyles from one long brief well. The failure was upstream of the model: the portfolio repo was behind the live release, so the worker restyled stale copy. Diff live against the repo before dispatch, and add a gate that checks every sentence of copy survives.

@@ -206,6 +206,19 @@ class OAuthLookupTests(unittest.TestCase):
                 self.assertEqual("fixture", billing._read_antigravity_access_token(timeout_s=2))
                 self.assertEqual(command, lookup.call_args.args[0][0])
 
+    def test_go_keyring_base64_wrapped_oauth_token(self):
+        import base64
+
+        wrapped = "go-keyring-base64:" + base64.b64encode(
+            b'{"token":{"access_token":"fixture-b64"}}'
+        ).decode("ascii")
+        with (
+            patch.object(billing.sys, "platform", "darwin"),
+            patch.object(billing.subprocess, "check_output", return_value=wrapped + "\n"),
+            patch.object(Path, "read_text", side_effect=AssertionError("unexpected token file read")),
+        ):
+            self.assertEqual("fixture-b64", billing._read_antigravity_access_token(timeout_s=2))
+
     def test_file_fallback_supplies_oauth_token(self):
         with (
             patch.object(billing.subprocess, "check_output", side_effect=FileNotFoundError),

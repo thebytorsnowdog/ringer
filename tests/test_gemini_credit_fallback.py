@@ -28,8 +28,8 @@ class GeminiApiWorkerTests(unittest.TestCase):
             ("gemini-4-neon-high", "google/gemini-4-neon"),
             ("gemini-4-neon-xhigh", "google/gemini-4-neon"),
             ("gemini-4-carbon-low", "google/gemini-4-carbon"),
-            ("pro", "google/gemini-4-carbon"),
-            ("auto", "google/gemini-4-carbon"),
+            ("pro", "google/gemini-4-neon"),
+            ("auto", "google/gemini-4-neon"),
             ("gemini-4-hydrogen-xhigh", "google/gemini-4-hydrogen"),
             ("flash", "google/gemini-4-hydrogen"),
             ("gemini-3.8-flash", "google/gemini-4-hydrogen"),
@@ -67,7 +67,7 @@ class GeminiApiWorkerTests(unittest.TestCase):
         self.assertEqual("/fixture", cwd)
         self.assertEqual(
             ["/bin/echo", "run", "--standalone", "--auto", "--format", "json", "-m",
-             "google/gemini-4-carbon", "--", "-prompt-starting-with-dash"], cmd,
+             "google/gemini-4-neon", "--", "-prompt-starting-with-dash"], cmd,
         )
         self.assertEqual("synthetic-fixture", env["GEMINI_API_KEY"])
         self.assertEqual("synthetic-fixture", env["GOOGLE_GENERATIVE_AI_API_KEY"])

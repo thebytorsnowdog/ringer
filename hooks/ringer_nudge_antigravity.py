@@ -57,7 +57,7 @@ NUDGE_LEADS = {
 NUDGE_BODY = (
     "Ringer routing check: load the ringer skill, record the model-fit assessment "
     "before work, and route the work through Ringer as a manifest with an executable "
-    "check — a single task is a one-task manifest. If the user explicitly asked for "
+    "check: a single task is a one-task manifest. If the user explicitly asked for "
     "inline work, that request wins; proceed inline. This reminder never authorises "
     "a model, paid spend or broader access."
 )

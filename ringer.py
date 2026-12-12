@@ -461,6 +461,33 @@ def request_terms(request: str) -> tuple[str, ...]:
     )
 
 
+def scan_source_tree(root: Path) -> Iterable[Path]:
+    # Depth-first traversal of sorted siblings matches sorted(Path.rglob()).
+    # Yield a directory before opening it so the caller can stop at its limit.
+    levels = [iter((root,))]
+    while levels:
+        candidate = next(levels[-1], None)
+        if candidate is None:
+            levels.pop()
+            continue
+        if candidate != root:
+            yield candidate
+            if (
+                candidate.name.startswith(".")
+                or candidate.name in SKIP_DIR_NAMES
+                or candidate.is_symlink()
+                or not candidate.is_dir()
+            ):
+                continue
+        try:
+            with os.scandir(candidate) as entries:
+                children = sorted(candidate / entry.name for entry in entries)
+        except OSError:
+            # Match pathlib's directory glob behaviour for unreadable trees.
+            continue
+        levels.append(iter(children))
+
+
 def source_files(
     paths: Iterable[Path],
     *,
@@ -476,7 +503,9 @@ def source_files(
             skipped.append(f"{path}: not found")
             continue
         supplied_file = path.is_file()
-        candidates = [path] if supplied_file else sorted(path.rglob("*"))
+        if not supplied_file and any(part in SKIP_DIR_NAMES for part in path.parts):
+            continue
+        candidates = (path,) if supplied_file else scan_source_tree(path)
         for candidate in candidates:
             if len(files) >= max_files:
                 skipped.append(f"file limit reached: {max_files}")
@@ -516,7 +545,7 @@ def source_files(
                 # containment and re-run the name checks on the real target.
                 # An explicitly supplied file is exempt: naming it IS consent.
                 try:
-                    resolved.relative_to(path)
+                    resolved_parts = resolved.relative_to(path).parts
                 except ValueError:
                     skipped.append(
                         f"{candidate}: resolves outside the selected source "
@@ -526,7 +555,7 @@ def source_files(
                 resolved_name = resolved.name
                 resolved_lower = resolved_name.lower()
                 if (
-                    resolved_name.startswith(".")
+                    any(part.startswith(".") for part in resolved_parts)
                     or resolved_lower.startswith(".env")
                     or any(
                         part in resolved_lower
@@ -537,6 +566,8 @@ def source_files(
                         f"{candidate}: resolves to a hidden or sensitive "
                         f"filename ({resolved_name})"
                     )
+                    continue
+                if any(part in SKIP_DIR_NAMES for part in resolved_parts):
                     continue
             if resolved in seen:
                 continue

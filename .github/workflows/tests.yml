@@ -29,7 +29,9 @@ jobs:
       - name: Run test suite
         env:
           RINGER_NO_SELF_UPDATE: "1"
-        run: python3 -m unittest discover -s tests -v
+        run: |
+          python3 -m unittest -v test_audit_regression
+          python3 -m unittest discover -s tests -v
 
   suite-macos:
     # macOS runners are often unavailable, which turns push runs on ian red.
@@ -50,7 +52,9 @@ jobs:
       - name: Run test suite
         env:
           RINGER_NO_SELF_UPDATE: "1"
-        run: python3 -m unittest discover -s tests -v
+        run: |
+          python3 -m unittest -v test_audit_regression
+          python3 -m unittest discover -s tests -v
 
   hud:
     # Compiles the Ringside shell so Rust and Cargo.lock changes get checked on

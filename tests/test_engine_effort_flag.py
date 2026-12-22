@@ -71,9 +71,25 @@ class EngineEffortFlagTests(unittest.TestCase):
         self.assertNotIn("--variant", command)
 
     def test_build_worker_command_defaults_to_variant(self) -> None:
-        command = command_for(engine("opencode"), reasoning_effort="low")
+        command = command_for(engine("custom"), reasoning_effort="low")
         variant_at = command.index("--variant")
         self.assertEqual(["--variant", "low"], command[variant_at:variant_at + 2])
+
+    def test_build_worker_command_does_not_pass_variant_to_opencode(self) -> None:
+        for name in ("opencode", "openrouter"):
+            with self.subTest(engine=name):
+                command = command_for(engine(name), reasoning_effort="low")
+                self.assertNotIn("--variant", command)
+                self.assertFalse(any("#" in item for item in command))
+
+    def test_explicit_opencode_effort_args_are_kept(self) -> None:
+        command = command_for(
+            engine("opencode"),
+            engine_args=("--variant", "max"),
+            reasoning_effort="low",
+        )
+        self.assertEqual(1, command.count("--variant"))
+        self.assertEqual("max", command[command.index("--variant") + 1])
 
     def test_existing_effort_flag_in_engine_args_is_not_repeated(self) -> None:
         separate = command_for(

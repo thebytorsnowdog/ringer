@@ -9653,6 +9653,10 @@ def _effort_values_from_command(
 def worker_effort_args(engine: str, effort: str, effort_flag: str = "") -> tuple[str, ...]:
     if engine == DEFAULT_ENGINE_NAME:
         return ("-c", f"model_reasoning_effort={effort}")
+    if engine in {"opencode", "openrouter"}:
+        # OpenCode run has no --variant flag (removed by 2.4). provider/model#variant
+        # is documented, and no variant token is confirmed, so none is injected.
+        return ()
     return (effort_flag or "--variant", effort)
 
 

@@ -29,7 +29,7 @@ ALLOWED_PATHS = (
     "docs/MODEL-COMPARISON.md",
     "docs/SUBSCRIPTION-COSTS.md",
     "docs/STEERING.md",
-    "ringer-live-artifacts-plan.md",
+    "docs/history/ringer-live-artifacts-plan.md",
 )
 
 # Lines that explain pinning, or describe history, may name a release.

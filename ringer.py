@@ -930,7 +930,7 @@ class EvalConfig:
 class ArtifactConfig:
     """Tier 0 zero-LLM HTML artifacts: live status page + final report + multi-run index.
 
-    See ringer-live-artifacts-plan.md. Templates support {run_id}, {run_name} substitutions.
+    See docs/history/ringer-live-artifacts-plan.md. Templates support {run_id}, {run_name} substitutions.
     """
 
     enabled: bool

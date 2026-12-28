@@ -15,6 +15,11 @@ import tempfile
 import urllib.request
 import uuid
 
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from ringer_http import NoRedirectHandler
+
 URL = 'https://openrouter.ai/api/v1/models'
 FORMAT = 'ringer-public-catalog-v1\n'
 ROLES = ('agentic_coding', 'structured_extraction', 'reasoning', 'vision_analysis',
@@ -265,11 +270,8 @@ def markdown(report):
 
 def fetch(timeout):
     # Public unauthenticated GET only. Redirects are refused; no env/config/key reads.
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            raise ValueError('catalog redirect refused')
     request = urllib.request.Request(URL, headers={'Accept': 'application/json', 'User-Agent': 'ringer-public-catalog/1'})
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirectHandler('value_error'))
     with opener.open(request, timeout=timeout) as response:
         if response.status != 200:
             raise ValueError('catalog response status must be 200')

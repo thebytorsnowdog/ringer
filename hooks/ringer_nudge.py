@@ -46,6 +46,7 @@ PATCH_FILE_RE = re.compile(
 
 
 def ringer_home() -> Path:
+    # Intentionally standalone: this hook cannot import ringer.py.
     value = os.environ.get("RINGER_HOME")
     if value and value.strip():
         return Path(value).expanduser()
@@ -53,6 +54,7 @@ def ringer_home() -> Path:
 
 
 def pid_is_alive(pid: Any) -> bool:
+    # Intentionally standalone: this hook cannot import ringer.py.
     try:
         parsed = int(pid)
     except (TypeError, ValueError):

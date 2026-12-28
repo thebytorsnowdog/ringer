@@ -2933,10 +2933,13 @@ def atomic_write_text(path: Path, text: str) -> None:
 
 
 def atomic_write_json(path: Path, data: dict[str, Any]) -> None:
+    # Intentionally separate from automation_discovery.manifest.atomic_write_json:
+    # this writer sorts keys and uses ringer.atomic_write_text.
     atomic_write_text(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
 def ringer_home() -> Path:
+    # Intentionally separate from hooks/ringer_nudge.ringer_home: this path is resolved.
     value = os.environ.get(f"{ENV_VAR_PREFIX}_HOME")
     if value and value.strip():
         return Path(value).expanduser().resolve()
@@ -3446,6 +3449,8 @@ def active_runs_path() -> Path:
 
 
 def pid_is_alive(pid: int) -> bool:
+    # Intentionally separate from hooks/ringer_nudge.pid_is_alive: this expects an int
+    # and treats unexpected OSError as not alive.
     if pid <= 0:
         return False
     try:
@@ -8334,6 +8339,8 @@ def validate_manifest_engines(manifest: Manifest, config: AppConfig) -> None:
 
 
 def tail_lines(path: Path, line_count: int) -> list[str]:
+    # Intentionally separate from hooks/ringer_nudge_antigravity.tail_lines:
+    # this reads only the last 8 KiB and returns a list.
     if line_count <= 0 or not path.exists():
         return []
     try:

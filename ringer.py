@@ -6,12 +6,10 @@ import asyncio
 import base64
 import contextlib
 import hashlib
-import hmac
 import json
 import mimetypes
 import os
 import re
-import secrets
 import shlex
 import signal
 import shutil
@@ -48,7 +46,6 @@ from ringer_costs import GEMINI_CREDIT_LEDGER_FILE, SpendLedger, validate_cost_p
 from ringer_delegation import TableRouteError, codex_tier_alias, route_from_table
 from ringer_gpt_latest import resolve_model as resolve_gpt_latest
 from ringer_routing import (
-    ASSESSMENT_SCHEMA,
     ModelAssessmentError,
     ResolvedRoute,
     draft_model_assessment,
@@ -79,8 +76,7 @@ from dataclasses import asdict, dataclass, field, replace as dataclass_replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from html import escape as html_escape
-from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -89,137 +85,95 @@ from ringer_cli import build_parser
 
 # Preserve the ringer import surface for the HUD and dashboard.
 from ringer_hud import (
-    artifact_content_type,
-    ARTIFACT_VIEWER_HTML,
     Dashboard,
     dashboard_browser_token,
     DASHBOARD_HTML_PATH,
-    dashboard_private_request,
     DEFAULT_HUD_PORT,
     folder_opener,
-    hud_origin_allowed,
-    hud_task_log_path,
-    HUD_TOKEN_FILE_NAME,
     HUD_TOKEN_HEADER,
     hud_token_path,
     inject_models_tab_into_ringside_html,
-    loopback_host_allowed,
-    MINIMAL_DASHBOARD_HTML,
-    native_hud_origin,
-    NATIVE_HUD_ORIGINS,
     open_dashboard_browser,
     PersistentHudServer,
     prepare_hud_directory,
     read_active_runs_file,
-    read_dashboard_html,
     read_hud_token,
-    read_json_object,
     read_ringside_html,
-    resolve_artifact_http_path,
     ReusableThreadingHTTPServer,
     RINGSIDE_HTML_PATH,
-    run_state_path_for_id,
-    scan_hud_run_states,
-    send_dashboard_page,
-    send_json_response,
-    send_response_body,
-    serve_artifact_frontend,
-    serve_artifact_path,
-    tail_file_text,
-    task_log_path_from_state,
     WORKER_LOG_TAIL_BYTES,
     write_dashboard_launcher,
     write_hud_token,
-    write_owner_file,
 )
 
 # Preserve the ringer import surface for the scoreboard and outcomes.
 from ringer_scoreboard import (
     aggregate_model_log_rows,
     aggregate_model_scoreboard_rows,
-    attach_routing_evidence,
     build_models_api_payload,
-    catalog_explore_candidates,
-    catalog_identity_fields,
-    catalog_model_display_name,
-    catalog_model_is_text_candidate,
-    catalog_models_by_id,
-    compact_context_label,
     default_model_notes_path,
-    derived_quality_text,
     enrich_model_groups_with_identity,
-    enrich_model_groups_with_notes,
     estimated_task_cost,
-    fmt_int,
-    fmt_percent,
-    fmt_scoreboard_duration,
-    fmt_short_task_cost,
-    fmt_task_cost,
     group_model_log_tasks,
-    humanize_dates_in_text,
-    humanized_catalog_event_line,
     humanized_log_date,
-    humanized_short_date,
-    median_int,
     model_judgment_notes,
-    model_judgment_notes_for_row,
     model_log_int,
     model_log_row_engine,
-    model_log_row_is_reserved_fixture,
     model_log_row_is_retry,
-    model_log_row_is_unattributed,
-    model_log_row_model,
     model_log_row_reasoning_effort,
-    model_log_row_task_type,
-    model_log_task_base_key,
     model_log_text,
-    model_reasoning_effort_keys,
     MODEL_SCOREBOARD_COLUMNS,
-    MODEL_SCOREBOARD_CSS,
-    MODEL_SCOREBOARD_IDENTITY,
     MODEL_SCOREBOARD_RUN_NAME,
-    model_scoreboard_tier,
-    model_scoreboard_tier_rank,
     model_sort_cost,
     model_task_cost_label,
     normalize_catalog_for_scoreboard,
-    normalize_notes_match_text,
-    normalized_judgment_note,
-    note_date_key,
-    order_model_scoreboard_rows,
     parse_log_date,
     parse_model_notes_sections,
     print_model_explore,
     print_model_log_table,
-    PROVEN_MIN_FINAL_CHECK,
-    PROVEN_MIN_FIRST_TRY,
-    PROVEN_MIN_TASKS,
     proven_model_group,
-    rate_bar_html,
-    rate_cell_html,
     read_model_log_rows,
-    render_free_watchlist,
     render_model_scoreboard_html,
-    render_model_table_pair,
-    render_notes_list,
-    render_task_breakdown_table,
     RESERVED_FIXTURE_MODELS,
-    routing_evidence,
-    row_identity_fields,
     run_models_command,
     run_outcomes_command,
-    scoreboard_safe_note,
-    short_model_name,
-    should_use_read_model_db,
-    source_file_link,
-    strip_inline_markdown,
-    task_final_rows,
-    UNATTRIBUTED_MODEL_DISPLAY,
-    validate_since_date,
-    watchlist_chip_html,
-    write_model_scoreboard_html,
 )
 
+__all__ = [
+    "read_export_evidence",
+    "read_outcomes",
+    "summarise_outcomes",
+    "ThreadingHTTPServer",
+    "dashboard_browser_token",
+    "DASHBOARD_HTML_PATH",
+    "folder_opener",
+    "hud_token_path",
+    "inject_models_tab_into_ringside_html",
+    "read_active_runs_file",
+    "read_ringside_html",
+    "ReusableThreadingHTTPServer",
+    "RINGSIDE_HTML_PATH",
+    "WORKER_LOG_TAIL_BYTES",
+    "write_dashboard_launcher",
+    "write_hud_token",
+    "aggregate_model_log_rows",
+    "aggregate_model_scoreboard_rows",
+    "build_models_api_payload",
+    "default_model_notes_path",
+    "enrich_model_groups_with_identity",
+    "estimated_task_cost",
+    "model_judgment_notes",
+    "MODEL_SCOREBOARD_COLUMNS",
+    "model_sort_cost",
+    "model_task_cost_label",
+    "parse_model_notes_sections",
+    "print_model_explore",
+    "print_model_log_table",
+    "proven_model_group",
+    "read_model_log_rows",
+    "render_model_scoreboard_html",
+    "RESERVED_FIXTURE_MODELS",
+]
 
 TOOL_NAME = "ringer"
 STATE_DIR_NAME = ".ringer"
@@ -976,7 +930,7 @@ class EvalConfig:
 class ArtifactConfig:
     """Tier 0 zero-LLM HTML artifacts: live status page + final report + multi-run index.
 
-    See ringer-live-artifacts-plan.md. Templates support {run_id}, {run_name} substitutions.
+    See docs/history/ringer-live-artifacts-plan.md. Templates support {run_id}, {run_name} substitutions.
     """
 
     enabled: bool
@@ -2979,10 +2933,13 @@ def atomic_write_text(path: Path, text: str) -> None:
 
 
 def atomic_write_json(path: Path, data: dict[str, Any]) -> None:
+    # Intentionally separate from automation_discovery.manifest.atomic_write_json:
+    # this writer sorts keys and uses ringer.atomic_write_text.
     atomic_write_text(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
 def ringer_home() -> Path:
+    # Intentionally separate from hooks/ringer_nudge.ringer_home: this path is resolved.
     value = os.environ.get(f"{ENV_VAR_PREFIX}_HOME")
     if value and value.strip():
         return Path(value).expanduser().resolve()
@@ -3492,6 +3449,8 @@ def active_runs_path() -> Path:
 
 
 def pid_is_alive(pid: int) -> bool:
+    # Intentionally separate from hooks/ringer_nudge.pid_is_alive: this expects an int
+    # and treats unexpected OSError as not alive.
     if pid <= 0:
         return False
     try:
@@ -8380,6 +8339,8 @@ def validate_manifest_engines(manifest: Manifest, config: AppConfig) -> None:
 
 
 def tail_lines(path: Path, line_count: int) -> list[str]:
+    # Intentionally separate from hooks/ringer_nudge_antigravity.tail_lines:
+    # this reads only the last 8 KiB and returns a list.
     if line_count <= 0 or not path.exists():
         return []
     try:

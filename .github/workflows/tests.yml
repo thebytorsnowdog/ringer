@@ -26,6 +26,14 @@ jobs:
           python-version: "3.12"
       - name: Install verifier sandbox
         run: sudo apt-get install -y bubblewrap libseccomp2
+      - name: Install ruff
+        run: python3 -m pip install ruff==0.17.8
+      - name: Check unused imports in ringer.py
+        run: python3 -m ruff check ringer.py --select F401
+      - name: Check undefined names
+        run: python3 -m ruff check . --select F821 --exclude hud/vendor
+      - name: Check function complexity
+        run: python3 -m ruff check . --select C901 --exclude hud/vendor
       - name: Run test suite
         env:
           RINGER_NO_SELF_UPDATE: "1"

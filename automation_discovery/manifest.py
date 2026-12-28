@@ -368,6 +368,8 @@ def make_build_manifest(
 
 
 def atomic_write_json(path: Path, obj: dict[str, object]) -> None:
+    # Intentionally separate from ringer.atomic_write_json: discovery keeps
+    # ensure_ascii=False and does not sort keys.
     from automation_discovery.utils import atomic_write
 
     atomic_write(path, f"{json.dumps(obj, indent=2, ensure_ascii=False)}\n")

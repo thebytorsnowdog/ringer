@@ -984,6 +984,152 @@ class Admission:
     ledger_filename: str = DEFAULT_LEDGER_FILE
 
 
+def _admit_denial_kind(reason: str) -> str:
+    if "auth" in reason or "route" in reason and "quota" not in reason:
+        return "permission"
+    if "quota" in reason or "primary" in reason or "usedPercent" in reason:
+        return "quota"
+    return "unknown"
+
+
+def _prepare_admit_engine(
+    *,
+    engine: str,
+    route: str,
+    model: str,
+    command: list[str],
+    spec: str,
+    policy: dict[str, Any],
+    task_class: str,
+    gemini_fallback: bool,
+    taskdir: Path,
+    full_access: bool,
+) -> tuple[str | None, str, list[str], tuple[int, int] | None, str]:
+    openrouter_bounds = None
+    ledger_filename = DEFAULT_LEDGER_FILE
+    if engine == "codex":
+        try:
+            command = enforce_codex_command(command, model, route, spec)
+        except ValueError as exc:
+            return str(exc), "permission", command, openrouter_bounds, ledger_filename
+    elif engine == "opencode":
+        if route != "api":
+            return "OpenCode requires an explicit API billing route", "permission", command, openrouter_bounds, ledger_filename
+        try:
+            command = enforce_opencode_command(command, model, spec)
+        except ValueError as exc:
+            return str(exc), "permission", command, openrouter_bounds, ledger_filename
+    elif engine == "openrouter":
+        if route != "api":
+            return "OpenRouter requires an explicit API billing route", "permission", command, openrouter_bounds, ledger_filename
+        try:
+            command = enforce_openrouter_command(command, model, spec)
+        except ValueError as exc:
+            return str(exc), "permission", command, openrouter_bounds, ledger_filename
+        input_bound, output_bound = _command_token_bounds(command)
+        assert input_bound is not None and output_bound is not None
+        openrouter_bounds = (input_bound, output_bound)
+    elif engine == "gemini-api":
+        if route != "api" or task_class in {"coordination", "consequential"}:
+            return (
+                "Gemini AI Studio requires an explicit API route on an eligible task",
+                "permission",
+                command,
+                openrouter_bounds,
+                ledger_filename,
+            )
+        if gemini_fallback and not gemini_fallback_enabled(policy):
+            return (
+                "Gemini AI Studio fallback requires both paid fallback flags and a monthly credit cap",
+                "permission",
+                command,
+                openrouter_bounds,
+                ledger_filename,
+            )
+        try:
+            enforce_gemini_api_command(command, model, spec, taskdir=taskdir, full_access=full_access)
+        except ValueError as exc:
+            return str(exc), "permission", command, openrouter_bounds, ledger_filename
+        ledger_filename = GEMINI_CREDIT_LEDGER_FILE
+    elif engine == "claude":
+        if route != "subscription":
+            return "claude has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission", command, openrouter_bounds, ledger_filename
+        if "claude" not in policy["subscription_auth_modes"]:
+            return (
+                "Claude Code OAuth must be enabled in subscription_auth_modes. "
+                "A CLI name is not subscription evidence. " + OPENROUTER_NOT_SELECTED,
+                "permission",
+                command,
+                openrouter_bounds,
+                ledger_filename,
+            )
+        try:
+            command = enforce_claude_command(command, model, spec)
+        except ValueError as exc:
+            return str(exc), "permission", command, openrouter_bounds, ledger_filename
+    elif engine == "grok":
+        if route != "subscription":
+            return "grok has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission", command, openrouter_bounds, ledger_filename
+        if "grok" not in policy["subscription_auth_modes"]:
+            return (
+                "Grok OAuth must be enabled in subscription_auth_modes. "
+                "A CLI name is not subscription evidence. " + OPENROUTER_NOT_SELECTED,
+                "permission",
+                command,
+                openrouter_bounds,
+                ledger_filename,
+            )
+        try:
+            command = enforce_grok_command(command, model, spec)
+        except ValueError as exc:
+            return str(exc), "permission", command, openrouter_bounds, ledger_filename
+    elif engine == "gemini":
+        if route != "subscription":
+            return "gemini has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission", command, openrouter_bounds, ledger_filename
+        if "antigravity" not in policy["subscription_auth_modes"]:
+            return (
+                "Antigravity keyring OAuth must be enabled in subscription_auth_modes. " + OPENROUTER_NOT_SELECTED,
+                "permission",
+                command,
+                openrouter_bounds,
+                ledger_filename,
+            )
+    else:
+        return "billing auth evidence unavailable for this engine", "permission", command, openrouter_bounds, ledger_filename
+    if route == "api" and engine != "gemini-api" and "run_api_cap_gbp" not in policy:
+        return "paid API requires an explicit run_api_cap_gbp", "unknown", command, openrouter_bounds, ledger_filename
+    return None, "permission", command, openrouter_bounds, ledger_filename
+
+
+async def _observe_admit_snapshot(
+    *,
+    engine: str,
+    binary: str,
+    route: str,
+    taskdir: Path,
+    timeout_s: float,
+) -> dict[str, Any]:
+    if engine in {"opencode", "openrouter"}:
+        # An OpenRouter route is always chargeable.  Do not read, infer or
+        # alter credentials while deciding whether its local budget permits
+        # dispatch.
+        return {"observed_auth_mode": None, "plan_type": None,
+                "observed_at": None, "rateLimitsByLimitId": {}}
+    if engine == "gemini-api":
+        # Budget admission does not access or attest credentials.
+        return {"observed_auth_mode": None, "observed_at": None,
+                "plan_type": None, "rateLimitsByLimitId": {}}
+    if engine == "gemini":
+        return await observe_gemini_account(timeout_s=timeout_s)
+    if engine == "claude":
+        return await observe_claude_account(timeout_s=timeout_s)
+    if engine == "grok":
+        return await observe_grok_account(timeout_s=timeout_s)
+    return await observe_codex_account(binary, taskdir, timeout_s=timeout_s,
+                                       require_quota=route == "subscription",
+                                       env=codex_subscription_env() if route == "subscription" else None)
+
+
 async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
                 route: str | None, allowance: Any, command: list[str], spec: str,
                 taskdir: Path, state_dir: Path, run_id: str, task_key: str,
@@ -996,8 +1142,6 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
         evidence.update(billing_reason=reason, billing_failure_class=kind)
         return Admission(False, evidence), command
     try:
-        openrouter_bounds = None
-        ledger_filename = DEFAULT_LEDGER_FILE
         # Re-read policy for each attempt, so a reduced cap takes effect on retry.
         policy = validate_cost_policy(json.loads(policy_path.read_text(encoding="utf-8")))
         if route is None:
@@ -1007,76 +1151,13 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
             return blocked(reason, "permission")
         if not model:
             return blocked("billing requires an explicit task model", "permission")
-        if engine == "codex":
-            try:
-                command = enforce_codex_command(command, model, route, spec)
-            except ValueError as exc:
-                return blocked(str(exc), "permission")
-        elif engine == "opencode":
-            if route != "api":
-                return blocked("OpenCode requires an explicit API billing route", "permission")
-            try:
-                command = enforce_opencode_command(command, model, spec)
-            except ValueError as exc:
-                return blocked(str(exc), "permission")
-        elif engine == "openrouter":
-            if route != "api":
-                return blocked("OpenRouter requires an explicit API billing route", "permission")
-            try:
-                command = enforce_openrouter_command(command, model, spec)
-            except ValueError as exc:
-                return blocked(str(exc), "permission")
-            input_bound, output_bound = _command_token_bounds(command)
-            assert input_bound is not None and output_bound is not None
-            openrouter_bounds = (input_bound, output_bound)
-        elif engine == "gemini-api":
-            if route != "api" or task_class in {"coordination", "consequential"}:
-                return blocked("Gemini AI Studio requires an explicit API route on an eligible task", "permission")
-            if gemini_fallback and not gemini_fallback_enabled(policy):
-                return blocked("Gemini AI Studio fallback requires both paid fallback flags and a monthly credit cap", "permission")
-            try:
-                enforce_gemini_api_command(command, model, spec, taskdir=taskdir, full_access=full_access)
-            except ValueError as exc:
-                return blocked(str(exc), "permission")
-            ledger_filename = GEMINI_CREDIT_LEDGER_FILE
-        elif engine == "claude":
-            if route != "subscription":
-                return blocked("claude has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission")
-            if "claude" not in policy["subscription_auth_modes"]:
-                return blocked(
-                    "Claude Code OAuth must be enabled in subscription_auth_modes. "
-                    "A CLI name is not subscription evidence. " + OPENROUTER_NOT_SELECTED,
-                    "permission",
-                )
-            try:
-                command = enforce_claude_command(command, model, spec)
-            except ValueError as exc:
-                return blocked(str(exc), "permission")
-        elif engine == "grok":
-            if route != "subscription":
-                return blocked("grok has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission")
-            if "grok" not in policy["subscription_auth_modes"]:
-                return blocked(
-                    "Grok OAuth must be enabled in subscription_auth_modes. "
-                    "A CLI name is not subscription evidence. " + OPENROUTER_NOT_SELECTED,
-                    "permission",
-                )
-            try:
-                command = enforce_grok_command(command, model, spec)
-            except ValueError as exc:
-                return blocked(str(exc), "permission")
-        elif engine == "gemini":
-            if route != "subscription":
-                return blocked("gemini has no API-key route. " + OPENROUTER_NOT_SELECTED, "permission")
-            if "antigravity" not in policy["subscription_auth_modes"]:
-                return blocked(
-                    "Antigravity keyring OAuth must be enabled in subscription_auth_modes. " + OPENROUTER_NOT_SELECTED,
-                    "permission",
-                )
-        else:
-            return blocked("billing auth evidence unavailable for this engine", "permission")
-        if route == "api" and engine != "gemini-api" and "run_api_cap_gbp" not in policy:
-            return blocked("paid API requires an explicit run_api_cap_gbp", "unknown")
+        error, kind, command, openrouter_bounds, ledger_filename = _prepare_admit_engine(
+            engine=engine, route=route, model=model, command=command, spec=spec, policy=policy,
+            task_class=task_class, gemini_fallback=gemini_fallback, taskdir=taskdir,
+            full_access=full_access,
+        )
+        if error is not None:
+            return blocked(error, kind)
         if engine in {"opencode", "openrouter"}:
             bounds = openrouter_bounds or (None, None)
             planned = prepare_openrouter_dispatch(
@@ -1089,25 +1170,9 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
                 return blocked(planned.reason, planned.failure_class)
             allowance = planned.reserve_gbp
             policy = planned.policy
-            # An OpenRouter route is always chargeable.  Do not read, infer or
-            # alter credentials while deciding whether its local budget permits
-            # dispatch.
-            snapshot = {"observed_auth_mode": None, "plan_type": None,
-                        "observed_at": None, "rateLimitsByLimitId": {}}
-        elif engine == "gemini-api":
-            # Budget admission does not access or attest credentials.
-            snapshot = {"observed_auth_mode": None, "observed_at": None,
-                        "plan_type": None, "rateLimitsByLimitId": {}}
-        elif engine == "gemini":
-            snapshot = await observe_gemini_account(timeout_s=timeout_s)
-        elif engine == "claude":
-            snapshot = await observe_claude_account(timeout_s=timeout_s)
-        elif engine == "grok":
-            snapshot = await observe_grok_account(timeout_s=timeout_s)
-        else:
-            snapshot = await observe_codex_account(binary, taskdir, timeout_s=timeout_s,
-                                                   require_quota=route == "subscription",
-                                                   env=codex_subscription_env() if route == "subscription" else None)
+        snapshot = await _observe_admit_snapshot(
+            engine=engine, binary=binary, route=route, taskdir=taskdir, timeout_s=timeout_s,
+        )
         evidence.update(observed_auth_mode=snapshot["observed_auth_mode"],
                         quota_observed_at=snapshot["observed_at"], plan_type=snapshot["plan_type"],
                         quota=snapshot["rateLimitsByLimitId"])
@@ -1125,11 +1190,8 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
                 and _confirmed_gemini_exhaustion(snapshot, policy["snapshot_max_age_seconds"])
             ):
                 evidence["gemini_quota_exhausted"] = True
-            kind = ("permission" if "auth" in reason or "route" in reason and "quota" not in reason
-                    else "quota" if "quota" in reason or "primary" in reason or "usedPercent" in reason
-                    else "unknown")
             # Budget has no class in the reliability taxonomy. Preserve the reason.
-            return blocked(reason, kind)
+            return blocked(reason, _admit_denial_kind(reason))
         if decision.route != route:
             return blocked("billing route differs from explicit request", "permission")
         evidence.update(billing_status="ADMITTED", billing_reason=decision.reason,

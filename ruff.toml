@@ -1,0 +1,9 @@
+# Lint rules enforced in CI. Later stacked pull requests add more selects.
+target-version = "py312"
+
+[lint]
+select = ["F401", "F821", "C901"]
+
+[lint.mccabe]
+# Current maximum after splitting ringer_billing.admit. CI fails if a function grows past this.
+max-complexity = 38

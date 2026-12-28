@@ -1,0 +1,5 @@
+# Lint rules enforced in CI. Later stacked pull requests add more selects.
+target-version = "py312"
+
+[lint]
+select = ["F401"]

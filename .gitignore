@@ -11,3 +11,4 @@ hud/gen/
 hud/icons/icon.iconset/
 *.log
 .runtime/
+*.orig

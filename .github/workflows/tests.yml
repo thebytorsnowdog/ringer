@@ -32,6 +32,8 @@ jobs:
         run: python3 -m ruff check ringer.py --select F401
       - name: Check undefined names
         run: python3 -m ruff check . --select F821 --exclude hud/vendor
+      - name: Check function complexity
+        run: python3 -m ruff check . --select C901 --exclude hud/vendor
       - name: Run test suite
         env:
           RINGER_NO_SELF_UPDATE: "1"

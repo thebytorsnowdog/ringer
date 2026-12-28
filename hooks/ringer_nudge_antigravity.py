@@ -124,6 +124,8 @@ def is_under(path: str, directory: str) -> bool:
 
 
 def tail_lines(path: Path, limit: int) -> deque[str]:
+    # Intentionally standalone: this hook cannot import ringer.py, and it
+    # needs the last `limit` lines of the whole transcript.
     with path.open("r", encoding="utf-8", errors="replace") as fh:
         return deque(fh, maxlen=limit)
 

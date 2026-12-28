@@ -31,6 +31,7 @@ from ringer_costs import (
     billing_preflight, estimate_event, inspect_usage_snapshot, parse_usage_lines, validate_cost_policy,
 )
 from ringer_delegation import catalogue_usd, prepare_openrouter_dispatch
+from ringer_http import NoRedirectHandler
 
 GEMINI_QUOTA_URL = "https://aicode.googleapis.com/v1alpha:fetchQuotaStatus"
 CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
@@ -222,11 +223,6 @@ async def observe_codex_account(binary: str, cwd: Path, *, timeout_s: float = 10
             await _close_server(proc)
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def _gemini_reset_epoch(value: Any, window: str) -> int:
     if isinstance(value, str):
         with contextlib.suppress(ValueError, OverflowError, OSError):
@@ -350,7 +346,7 @@ def _fetch_gemini_quota_sync(timeout_s: float) -> dict[str, Any]:
         method="GET",
     )
     try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout_s) as response:
+        with urllib.request.build_opener(NoRedirectHandler("none")).open(request, timeout=timeout_s) as response:
             if response.status != 200:
                 raise GeminiQuotaEvidenceError(f"Gemini quota probe returned HTTP {response.status}")
             body = response.read(1_000_001)
@@ -501,7 +497,7 @@ def _fetch_claude_quota_sync(timeout_s: float) -> dict[str, Any]:
         method="GET",
     )
     try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout_s) as response:
+        with urllib.request.build_opener(NoRedirectHandler("none")).open(request, timeout=timeout_s) as response:
             if response.status != 200:
                 raise ClaudeQuotaEvidenceError(f"Claude quota probe returned HTTP {response.status}")
             body = response.read(1_000_001)
@@ -708,7 +704,7 @@ def _fetch_grok_json_sync(url: str, token: str, timeout_s: float) -> dict[str, A
         method="GET",
     )
     try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout_s) as response:
+        with urllib.request.build_opener(NoRedirectHandler("none")).open(request, timeout=timeout_s) as response:
             if response.status != 200:
                 raise GrokQuotaEvidenceError(f"Grok quota probe returned HTTP {response.status}")
             body = response.read(1_000_001)

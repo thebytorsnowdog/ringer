@@ -17,6 +17,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable
 
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from ringer_http import NoRedirectHandler
+
 DEFAULT_KEY_PATHS = (
     ".runtime/openrouter/openrouter.key",
     os.path.expanduser("~/.config/ringer/openrouter.key"),
@@ -95,11 +100,6 @@ def parse_request(argv: list[str]) -> tuple[str, str, str, int, int]:
     return cwd, model, spec, int(max_input), int(max_tokens)
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
-        raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
-
-
 def post_once(
     body: dict[str, Any],
     key: str,
@@ -119,7 +119,7 @@ def post_once(
             "Accept": "application/json",
         },
     )
-    send = opener or urllib.request.build_opener(_NoRedirect).open
+    send = opener or urllib.request.build_opener(NoRedirectHandler("http_error")).open
     with send(request, timeout=timeout) as response:
         payload = json.loads(response.read().decode("utf-8"), parse_float=Decimal)
     if not isinstance(payload, dict):

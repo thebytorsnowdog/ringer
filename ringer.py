@@ -54,6 +54,7 @@ from ringer_routing import (
 )
 
 from ringer_capabilities import (
+    OPENROUTER_NOT_SELECTED,
     assess_explicit_route,
     missing_runtime_dependencies,
     missing_runtime_message,
@@ -6743,6 +6744,7 @@ class RingerRunner:
         return None
 
     def _stop_quota(self, runtime: TaskRuntime, reason: str) -> str:
+        reason = reason.rstrip().removesuffix(OPENROUTER_NOT_SELECTED).rstrip(". ")
         notice = f"[ringer.py] {quota_stop_message(reason)}"
         append_text(runtime.log_path, notice + "\n")
         print(notice, file=sys.stderr, flush=True)
@@ -6885,8 +6887,12 @@ class RingerRunner:
                             continue
                         if runtime.failure_class == "quota":
                             notice = ("Billing allowance unavailable" if "allowance unavailable" in reason
-                                      else "Quota blocked billing admission")
+                                      else f"Quota blocked billing admission: {reason}")
                             reason = self._stop_quota(runtime, notice)
+                        elif runtime.failure_class == "provider/runtime":
+                            reason = self._stop_quota(
+                                runtime, f"Claude quota could not be checked, so the task was not started: {reason}"
+                            )
                         runtime.setup_error = reason
                         self._event(runtime, "billing_blocked")
                         self._terminal(runtime, "blocked", "BLOCKED")

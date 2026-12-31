@@ -219,7 +219,7 @@ Independent tasks are a swarm. The coordinator routes by `registry/delegation-ma
 
 Subscription work names a native engine and `billing_route` `subscription`. With a billing policy loaded, Antigravity (`engine` `gemini`) requires `antigravity` in `subscription_auth_modes` and available 5-hour and weekly quota from `fetchQuotaStatus`. Grok has no subscription probe. Without a policy file the probe gate is off, and subscription Grok and Antigravity tasks can still start. Both engines refuse an `api` billing route.
 
-Claude subscription tasks and runs that use the same login can share a quota reading for up to two minutes. If the check is temporarily unavailable, Ringer uses an older reading that still meets the billing policy or retries twice before stopping the task.
+Claude subscription tasks and runs that use the same login can share a quota reading for up to two minutes. If the check is temporarily unavailable, Ringer retries twice before stopping the task unless it finds a reading that meets the billing policy in its own records or, for the default login, on the Omarchy desktop.
 
 Hermes is retired.
 

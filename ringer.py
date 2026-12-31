@@ -6870,6 +6870,7 @@ class RingerRunner:
                         route=runtime.task.billing_route, allowance=runtime.task.task_spend_allowance_gbp,
                         command=cmd, spec=command_spec, taskdir=runtime.taskdir,
                         state_dir=self.config.state_dir, run_id=self.run_id,
+                        usage_dir=self._usage_dir_for_quota_check() if runtime.task.engine == "claude" else None,
                         task_key=runtime.task.key, attempt=attempt,
                         timeout_s=min(10, runtime.task.preflight_timeout_s),
                         task_class=runtime.task.task_class,

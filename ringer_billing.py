@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import fcntl
+import hashlib
 import http.client
 import json
 import math
@@ -15,6 +17,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -35,6 +38,8 @@ from ringer_http import NoRedirectHandler
 
 GEMINI_QUOTA_URL = "https://aicode.googleapis.com/v1alpha:fetchQuotaStatus"
 CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+CLAUDE_QUOTA_REUSE_SECONDS = 120
+CLAUDE_QUOTA_RETRY_WAITS = (65.0, 65.0)
 GROK_CREDITS_URL = "https://cli-chat-proxy.grok.com/v1/billing?format=credits"
 GROK_MONTHLY_URL = "https://cli-chat-proxy.grok.com/v1/billing"
 
@@ -71,6 +76,10 @@ class GeminiQuotaEvidenceError(AccountEvidenceError):
 
 
 class ClaudeQuotaEvidenceError(AccountEvidenceError):
+    pass
+
+
+class ClaudeQuotaUnavailableError(ClaudeQuotaEvidenceError):
     pass
 
 
@@ -445,10 +454,14 @@ def parse_claude_quota_status(payload: Any, *, now: datetime | None = None) -> d
     }
 
 
+def _claude_credentials_path() -> Path:
+    cred_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude"))
+    return cred_dir / ".credentials.json"
+
+
 def _read_claude_access_token(*, timeout_s: float) -> str:
     """Read Claude Code OAuth credentials without echoing secrets or falling back to ANTHROPIC_API_KEY."""
-    cred_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude"))
-    cred_path = cred_dir / ".credentials.json"
+    cred_path = _claude_credentials_path()
     data = None
     file_missing = False
     try:
@@ -485,6 +498,13 @@ def _read_claude_access_token(*, timeout_s: float) -> str:
     return token
 
 
+def _claude_http_error(status: int) -> ClaudeQuotaEvidenceError:
+    reason = f"Claude quota probe returned HTTP {status}"
+    if status == 429 or 500 <= status < 600:
+        return ClaudeQuotaUnavailableError(reason)
+    return ClaudeQuotaEvidenceError(reason)
+
+
 def _fetch_claude_quota_sync(timeout_s: float) -> dict[str, Any]:
     token = _read_claude_access_token(timeout_s=timeout_s)
     request = urllib.request.Request(
@@ -499,11 +519,11 @@ def _fetch_claude_quota_sync(timeout_s: float) -> dict[str, Any]:
     try:
         with urllib.request.build_opener(NoRedirectHandler("none")).open(request, timeout=timeout_s) as response:
             if response.status != 200:
-                raise ClaudeQuotaEvidenceError(f"Claude quota probe returned HTTP {response.status}")
+                raise _claude_http_error(response.status)
             body = response.read(1_000_001)
     except urllib.error.HTTPError as exc:
         exc.close()
-        raise ClaudeQuotaEvidenceError(f"Claude quota probe returned HTTP {exc.code}") from None
+        raise _claude_http_error(exc.code) from None
     if len(body) > 1_000_000:
         raise ClaudeQuotaEvidenceError("Claude quota response exceeded read limit")
     try:
@@ -518,11 +538,170 @@ async def observe_claude_account(*, timeout_s: float = 10) -> dict[str, Any]:
     try:
         return await asyncio.wait_for(asyncio.to_thread(_fetch_claude_quota_sync, timeout_s), timeout_s)
     except asyncio.TimeoutError:
-        raise ClaudeQuotaEvidenceError("Claude subscription quota probe timed out") from None
+        raise ClaudeQuotaUnavailableError("Claude subscription quota probe timed out") from None
     except AccountEvidenceError:
         raise
-    except (OSError, ValueError, http.client.HTTPException) as exc:
+    except OSError as exc:
+        raise ClaudeQuotaUnavailableError(f"Claude subscription quota unavailable ({type(exc).__name__})") from None
+    except (ValueError, http.client.HTTPException) as exc:
         raise ClaudeQuotaEvidenceError(f"Claude subscription quota unavailable ({type(exc).__name__})") from None
+
+
+async def _claude_quota_wait(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
+def _saved_claude_quota(path: Path, login: str, max_age_seconds: int) -> dict[str, Any] | None:
+    try:
+        if not path.is_file() or path.stat().st_size > 4096:
+            return None
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(saved, dict) or saved.get("token_sha256") != login:
+        return None
+    reading = saved.get("reading")
+    if (not isinstance(reading, dict) or reading.get("observed_auth_mode") != "claude"
+            or reading.get("plan_type") != "claude" or "quota_source" in reading):
+        return None
+    if inspect_usage_snapshot(reading, max_age_seconds=max_age_seconds, limit_key="claude").available:
+        return reading
+    return None
+
+
+def _save_claude_quota(path: Path, login: str, reading: dict[str, Any], max_age_seconds: int) -> None:
+    with contextlib.suppress(OSError):
+        if not inspect_usage_snapshot(reading, max_age_seconds=max_age_seconds, limit_key="claude").available:
+            # A later refusal must not revive a reading from before exhaustion.
+            path.unlink(missing_ok=True)
+            return
+        fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".claude-quota-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as output:
+                json.dump({"token_sha256": login, "reading": reading}, output, allow_nan=False)
+            os.replace(temporary, path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+
+
+async def _claude_login_hash(timeout_s: float) -> str | None:
+    try:
+        token = await asyncio.to_thread(_read_claude_access_token, timeout_s=timeout_s)
+    except AccountEvidenceError:
+        return None
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _claude_quota_after_refusal(
+    path: Path, login: str, max_age_seconds: int, usage_dir: Path | None,
+) -> dict[str, Any] | None:
+    saved = _saved_claude_quota(path, login, max_age_seconds)
+    if saved is not None or usage_dir is None:
+        return saved
+
+    try:
+        # The desktop reading has no account ID and only covers the default login.
+        credentials = _claude_credentials_path()
+        if credentials.parent != Path.home() / ".claude" or not credentials.is_file():
+            return None
+        desktop = usage_dir / "claude.json"
+        if not desktop.is_file() or desktop.stat().st_size > 1_000_000:
+            return None
+        data = json.loads(desktop.read_text(encoding="utf-8"), parse_float=Decimal)
+        if not isinstance(data, dict) or data.get("id") != "claude" or data.get("limitsStale") is not False:
+            return None
+        fetched = data.get("limitsFetchedAt")
+        if type(fetched) not in (int, Decimal) or fetched * 1_000_000 <= credentials.stat().st_mtime_ns:
+            return None
+        observed = datetime.fromtimestamp(float(fetched) / 1000, timezone.utc)
+        limits = data.get("limits")
+        if not isinstance(limits, list) or len(limits) != 2:
+            return None
+        windows = {"Session (5-hour)": "five_hour", "Weekly (7-day)": "seven_day"}
+        payload = {}
+        for item in limits:
+            if not isinstance(item, dict):
+                return None
+            window = windows.get(item.get("label"))
+            percent = item.get("percent")
+            reset = item.get("resetsAt")
+            if (not window or window in payload or type(percent) not in (int, Decimal)
+                    or not 0 <= percent <= 1 or not isinstance(reset, str) or not reset):
+                return None
+            payload[window] = {"utilization": percent * 100, "resets_at": reset}
+        reading = parse_claude_quota_status(payload, now=observed)
+    except (OSError, ValueError, TypeError, ArithmeticError, RecursionError):
+        return None
+    if not inspect_usage_snapshot(reading, max_age_seconds=max_age_seconds, limit_key="claude").available:
+        return None
+    reading["quota_source"] = "desktop usage reading"
+    return reading
+
+
+async def _observe_claude_admission(
+    state_dir: Path, timeout_s: float, max_age_seconds: int, usage_dir: Path | None,
+) -> dict[str, Any]:
+    login = await _claude_login_hash(timeout_s)
+    if login is None:
+        return await observe_claude_account(timeout_s=timeout_s)
+    path = state_dir / "claude-quota-reading.json"
+    try:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        fd = os.open(state_dir / "claude-quota.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        lock = os.fdopen(fd, "r+b", buffering=0)
+    except OSError:
+        return await observe_claude_account(timeout_s=timeout_s)
+
+    # Each caller opens its own descriptor. Closing it also unlocks on cancellation.
+    with lock:
+        started_ns = time.time_ns()
+        waited = False
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                waited = True
+                await asyncio.sleep(0.05)
+            except OSError:
+                return await observe_claude_account(timeout_s=timeout_s)
+        if waited and await _claude_login_hash(timeout_s) != login:
+            return await observe_claude_account(timeout_s=timeout_s)
+        saved = _saved_claude_quota(path, login, min(max_age_seconds, CLAUDE_QUOTA_REUSE_SECONDS))
+        if saved is not None:
+            return saved
+        try:
+            if waited and os.fstat(fd).st_mtime_ns > started_ns:
+                owner, _, reason = lock.read(4096).decode("utf-8").partition("\n")
+                if owner == login and reason:
+                    fallback = _claude_quota_after_refusal(path, login, max_age_seconds, usage_dir)
+                    if fallback is not None:
+                        return fallback
+                    raise ClaudeQuotaUnavailableError(reason)
+            # Clear the previous result before probing, in case this holder is cancelled.
+            lock.seek(0)
+            lock.truncate()
+        except (OSError, UnicodeDecodeError):
+            return await observe_claude_account(timeout_s=timeout_s)
+        waits = iter(CLAUDE_QUOTA_RETRY_WAITS)
+        while True:
+            try:
+                reading = await observe_claude_account(timeout_s=timeout_s)
+                break
+            except ClaudeQuotaUnavailableError as exc:
+                fallback = _claude_quota_after_refusal(path, login, max_age_seconds, usage_dir)
+                wait = next(waits, None)
+                if fallback is not None or wait is None:
+                    with contextlib.suppress(OSError):
+                        lock.write(f"{login}\n{exc}".encode("utf-8"))
+                    if fallback is not None:
+                        return fallback
+                    raise
+                await _claude_quota_wait(wait)
+                if await _claude_login_hash(timeout_s) != login:
+                    return await observe_claude_account(timeout_s=timeout_s)
+        _save_claude_quota(path, login, reading, max_age_seconds)
+        return reading
 
 
 def _grok_reset_epoch(value: Any, window: str, current_ts: float) -> int:
@@ -1107,7 +1286,10 @@ async def _observe_admit_snapshot(
     binary: str,
     route: str,
     taskdir: Path,
+    state_dir: Path,
+    snapshot_max_age_seconds: int,
     timeout_s: float,
+    usage_dir: Path | None,
 ) -> dict[str, Any]:
     if engine in {"opencode", "openrouter"}:
         # An OpenRouter route is always chargeable.  Do not read, infer or
@@ -1122,7 +1304,7 @@ async def _observe_admit_snapshot(
     if engine == "gemini":
         return await observe_gemini_account(timeout_s=timeout_s)
     if engine == "claude":
-        return await observe_claude_account(timeout_s=timeout_s)
+        return await _observe_claude_admission(state_dir, timeout_s, snapshot_max_age_seconds, usage_dir)
     if engine == "grok":
         return await observe_grok_account(timeout_s=timeout_s)
     return await observe_codex_account(binary, taskdir, timeout_s=timeout_s,
@@ -1134,7 +1316,8 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
                 route: str | None, allowance: Any, command: list[str], spec: str,
                 taskdir: Path, state_dir: Path, run_id: str, task_key: str,
                 attempt: int, timeout_s: float = 10, task_class: str = "",
-                gemini_fallback: bool = False, full_access: bool = False) -> tuple[Admission, list[str]]:
+                gemini_fallback: bool = False, full_access: bool = False,
+                usage_dir: Path | None = None) -> tuple[Admission, list[str]]:
     evidence = dict(billing_route=route, observed_auth_mode=None, quota_observed_at=None,
                     reservation_id=None, reservation_status="not_reserved", billing_status="BLOCKED",
                     billing_attempt_index=attempt, usage_coverage="unknown", cost_coverage="unknown")
@@ -1172,10 +1355,14 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
             policy = planned.policy
         snapshot = await _observe_admit_snapshot(
             engine=engine, binary=binary, route=route, taskdir=taskdir, timeout_s=timeout_s,
+            state_dir=state_dir, snapshot_max_age_seconds=policy["snapshot_max_age_seconds"],
+            usage_dir=usage_dir,
         )
         evidence.update(observed_auth_mode=snapshot["observed_auth_mode"],
                         quota_observed_at=snapshot["observed_at"], plan_type=snapshot["plan_type"],
                         quota=snapshot["rateLimitsByLimitId"])
+        if "quota_source" in snapshot:
+            evidence["quota_source"] = snapshot["quota_source"]
         attempt_id = f"{run_id}/{task_key}/{attempt}"
         decision = billing_preflight(engine=engine, model=model, policy=policy,
             observed_auth_mode=snapshot["observed_auth_mode"], usage_snapshot=snapshot,
@@ -1198,6 +1385,8 @@ async def admit(*, policy_path: Path, engine: str, binary: str, model: str,
                         reservation_id=decision.reservation_id,
                         reservation_status="reserved" if decision.reservation_id else "not_applicable")
         return Admission(True, evidence, policy, openrouter_bounds, ledger_filename), command
+    except ClaudeQuotaUnavailableError as exc:
+        return blocked(str(exc), "provider/runtime")
     except (GeminiQuotaEvidenceError, ClaudeQuotaEvidenceError, GrokQuotaEvidenceError) as exc:
         return blocked(str(exc), "quota")
     except AccountEvidenceError as exc:

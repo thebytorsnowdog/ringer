@@ -219,7 +219,9 @@ Independent tasks are a swarm. The coordinator routes by `registry/delegation-ma
 
 Subscription work names a native engine and `billing_route` `subscription`. With a billing policy loaded, Antigravity (`engine` `gemini`) requires `antigravity` in `subscription_auth_modes` and available 5-hour and weekly quota from `fetchQuotaStatus`. Grok has no subscription probe. Without a policy file the probe gate is off, and subscription Grok and Antigravity tasks can still start. Both engines refuse an `api` billing route.
 
-Claude is refused with or without a policy file. There is no Claude subscription. Hermes is retired.
+Claude subscription tasks and runs that use the same login can share a quota reading for up to two minutes. If the check is temporarily unavailable, Ringer retries twice before stopping the task unless it finds a reading that meets the billing policy in its own records or, for the default login, on the Omarchy desktop.
+
+Hermes is retired.
 
 `coordination` and `consequential` stay on the subscription harness. `bounded-detail` can go to the OpenRouter GLM/DeepSeek shortlist. On `bounded-detail`, an explicit shortlist model may only confirm the cheapest model or name a cheaper or equal one. Paid work names `engine` `openrouter`, `billing_route` `api`, and `task_class` `bounded-detail`. The shortlist is `openrouter/z-ai/glm-5.3-flash` or `openrouter/deepseek/deepseek-v4.1-flash`. The approval caps are £10 in a month, £1 for a swarm run, and £0.25 for a task, with no paid retry and no automatic paid fallback. No policy file means no paid dispatch. `engine` `opencode` is refused at admission. `ask` takes `--task-class`. The full rule is in [model routing](docs/MODEL-ROUTING.md) and [the delegation matrix](docs/DELEGATION-MATRIX.md).
 

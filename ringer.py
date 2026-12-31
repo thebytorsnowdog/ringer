@@ -54,6 +54,7 @@ from ringer_routing import (
 )
 
 from ringer_capabilities import (
+    OPENROUTER_NOT_SELECTED,
     assess_explicit_route,
     missing_runtime_dependencies,
     missing_runtime_message,
@@ -6743,6 +6744,7 @@ class RingerRunner:
         return None
 
     def _stop_quota(self, runtime: TaskRuntime, reason: str) -> str:
+        reason = reason.rstrip().removesuffix(OPENROUTER_NOT_SELECTED).rstrip(". ")
         notice = f"[ringer.py] {quota_stop_message(reason)}"
         append_text(runtime.log_path, notice + "\n")
         print(notice, file=sys.stderr, flush=True)
@@ -6868,6 +6870,7 @@ class RingerRunner:
                         route=runtime.task.billing_route, allowance=runtime.task.task_spend_allowance_gbp,
                         command=cmd, spec=command_spec, taskdir=runtime.taskdir,
                         state_dir=self.config.state_dir, run_id=self.run_id,
+                        usage_dir=self._usage_dir_for_quota_check() if runtime.task.engine == "claude" else None,
                         task_key=runtime.task.key, attempt=attempt,
                         timeout_s=min(10, runtime.task.preflight_timeout_s),
                         task_class=runtime.task.task_class,
@@ -6885,8 +6888,12 @@ class RingerRunner:
                             continue
                         if runtime.failure_class == "quota":
                             notice = ("Billing allowance unavailable" if "allowance unavailable" in reason
-                                      else "Quota blocked billing admission")
+                                      else f"Quota blocked billing admission: {reason}")
                             reason = self._stop_quota(runtime, notice)
+                        elif runtime.failure_class == "provider/runtime":
+                            reason = self._stop_quota(
+                                runtime, f"Claude quota could not be checked, so the task was not started: {reason}"
+                            )
                         runtime.setup_error = reason
                         self._event(runtime, "billing_blocked")
                         self._terminal(runtime, "blocked", "BLOCKED")

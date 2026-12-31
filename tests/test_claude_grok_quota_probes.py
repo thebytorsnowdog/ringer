@@ -433,6 +433,10 @@ class CommandAndEndToEndAdmissionTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_admit_end_to_end_for_claude_and_grok_without_openrouter_fallback(self):
+        # Keep the admitted fixture out of the later exhaustion check in the same state directory.
+        self.enterContext(patch.object(
+            billing, "_read_claude_access_token", side_effect=billing.AccountEvidenceError("no fixture login"),
+        ))
         secret = "top-secret-api-credential-do-not-echo"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

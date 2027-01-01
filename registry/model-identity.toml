@@ -130,6 +130,13 @@ confidence = "verified"
 source = "https://github.com/google-antigravity/antigravity-cli"
 last_verified = 2026-11-28
 
+[engines.gemini.models."gemini-helium"]
+display = "Gemini Helium"
+lab = "Google DeepMind"
+confidence = "verified"
+source = "https://github.com/google-antigravity/antigravity-cli"
+last_verified = 2027-01-01
+
 [engines.gemini.models."gemini-4-hydrogen"]
 display = "Gemini 4 Hydrogen"
 lab = "Google DeepMind"

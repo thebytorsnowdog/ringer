@@ -30,17 +30,30 @@ class GeminiApiWorkerTests(unittest.TestCase):
             ("gemini-4-carbon-low", "google/gemini-4-carbon"),
             ("pro", "google/gemini-4-neon"),
             ("auto", "google/gemini-4-neon"),
+            ("hydrogen", "google/gemini-4-hydrogen"),
             ("gemini-4-hydrogen-xhigh", "google/gemini-4-hydrogen"),
-            ("flash", "google/gemini-4-hydrogen"),
-            ("gemini-3.8-flash", "google/gemini-4-hydrogen"),
-            ("gemini-3.8-flash-low", "google/gemini-4-hydrogen"),
-            ("google/gemini-3.8-flash", "google/gemini-4-hydrogen"),
+            ("helium", "google/gemini-helium"),
+            ("gemini-helium", "google/gemini-helium"),
+            ("gemini-helium-xhigh", "google/gemini-helium"),
+            ("flash", "google/gemini-helium"),
+            ("flash-lite", "google/gemini-helium"),
+            ("gemini-flash", "google/gemini-helium"),
+            ("gemini-2.5-flash", "google/gemini-helium"),
+            ("gemini-3.8-flash", "google/gemini-helium"),
+            ("gemini-3.8-flash-low", "google/gemini-helium"),
+            ("gemini-3.8-flash-thinking", "google/gemini-helium"),
+            ("google/gemini-3.8-flash", "google/gemini-helium"),
         ):
-            self.assertEqual(canonical, normalize_gemini_api_model(raw))
-            decision = assess_explicit_route(engine="gemini-api", model=raw,
-                                             billing_route="api", billing_policy_loaded=True)
-            self.assertEqual(("allowed", canonical), (decision.status, decision.model))
-            self.assertFalse(decision.spends_openrouter)
+            with self.subTest(model=raw):
+                self.assertEqual(canonical, normalize_gemini_api_model(raw))
+                decision = assess_explicit_route(engine="gemini-api", model=raw,
+                                                 billing_route="api", billing_policy_loaded=True)
+                self.assertEqual(("allowed", canonical), (decision.status, decision.model))
+                self.assertFalse(decision.spends_openrouter)
+                ringer_billing.enforce_gemini_api_command(
+                    ["gemini_api_worker.py", "-m", raw, "--sandbox-wrapper", "/fixture/wrapper", "prompt"],
+                    raw, "prompt", taskdir=Path("/fixture"), full_access=False,
+                )
         for model, route, loaded in (
             ("google/gemini-4-argon", "subscription", True),
             ("google/gemini-4-argon", "api", False),

@@ -297,10 +297,22 @@ class QuotaFallbackTests(unittest.TestCase):
         gemini_mod = _load_worker_module("gemini_worker", "engines/gemini_worker.py")
         or_mod = _load_worker_module("openrouter_worker", "engines/openrouter_worker.py")
 
-        self.assertEqual("gemini-4-hydrogen-low", gemini_mod.normalize_model("gemini-3.8-flash", "low"))
-        self.assertEqual("gemini-4-hydrogen-low", gemini_mod.normalize_model("gemini-3.8-flash-low", "medium"))
-        self.assertEqual("gemini-4-hydrogen-high", gemini_mod.normalize_model("gemini-3.8-flash-thinking", "high"))
-        self.assertEqual("gemini-4-hydrogen-medium", gemini_mod.normalize_model("flash", "medium"))
+        for model, effort, expected in (
+            ("helium", "low", "gemini-helium-low"),
+            ("gemini-helium", "max", "gemini-helium-xhigh"),
+            ("gemini-helium-xhigh", "low", "gemini-helium-xhigh"),
+            ("flash", "medium", "gemini-helium-medium"),
+            ("flash-lite", "high", "gemini-helium-high"),
+            ("gemini-flash", "xhigh", "gemini-helium-xhigh"),
+            ("gemini-2.5-flash", "low", "gemini-helium-low"),
+            ("gemini-3.8-flash", "low", "gemini-helium-low"),
+            ("gemini-3.8-flash-low", "medium", "gemini-helium-low"),
+            ("gemini-3.8-flash-medium", "high", "gemini-helium-medium"),
+            ("gemini-3.8-flash-high", "low", "gemini-helium-high"),
+            ("gemini-3.8-flash-thinking", "high", "gemini-helium-high"),
+        ):
+            with self.subTest(model=model, effort=effort):
+                self.assertEqual(expected, gemini_mod.normalize_model(model, effort))
         self.assertEqual("gemini-4-hydrogen-xhigh", gemini_mod.normalize_model("hydrogen", "xhigh"))
         self.assertEqual("gemini-4-hydrogen-xhigh", gemini_mod.normalize_model("gemini-4-hydrogen", "max"))
         self.assertEqual("gemini-4-hydrogen-xhigh", gemini_mod.normalize_model("gemini-4-hydrogen-xhigh", "low"))
@@ -322,7 +334,7 @@ class QuotaFallbackTests(unittest.TestCase):
         cmd, _env, target_cwd = gemini_mod.build_exec_args(
             ["--cwd", str(self.root), "-m", "gemini-3.8-flash", "--effort", "low", "--skip-permissions", "-p", "hello"]
         )
-        self.assertIn("gemini-4-hydrogen-low", cmd)
+        self.assertIn("gemini-helium-low", cmd)
         self.assertIn("--dangerously-skip-permissions", cmd)
         self.assertEqual(str(self.root), target_cwd)
 

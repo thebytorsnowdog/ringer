@@ -38,13 +38,16 @@ _MODEL_ALIASES: dict[str, str] = {
     "gemini-4-neon": "google/gemini-4-neon",
     "carbon": "google/gemini-4-carbon",
     "gemini-4-carbon": "google/gemini-4-carbon",
+    "helium": "google/gemini-helium",
+    "gemini-helium": "google/gemini-helium",
     "hydrogen": "google/gemini-4-hydrogen",
     "gemini-4-hydrogen": "google/gemini-4-hydrogen",
-    "flash": "google/gemini-4-hydrogen",
-    "flash-lite": "google/gemini-4-hydrogen",
-    "gemini-flash": "google/gemini-4-hydrogen",
-    "gemini-3.8-flash": "google/gemini-4-hydrogen",
-    "gemini-3.8-flash-thinking": "google/gemini-4-hydrogen",
+    "flash": "google/gemini-helium",
+    "flash-lite": "google/gemini-helium",
+    "gemini-flash": "google/gemini-helium",
+    "gemini-2.5-flash": "google/gemini-helium",
+    "gemini-3.8-flash": "google/gemini-helium",
+    "gemini-3.8-flash-thinking": "google/gemini-helium",
 }
 
 _EFFORT_SUFFIX_RE = re.compile(r"-(minimal|low|medium|high|xhigh|max)$")

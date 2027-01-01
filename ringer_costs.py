@@ -40,6 +40,7 @@ def _rates(input_: str, cached: str, write: str, output: str) -> dict[str, Decim
 # Standard Google AI Studio comparison rates (USD per 1M tokens), ported from PR #20.
 GEMINI_API_RATES = {
     "google/gemini-3.8-flash": _rates("1.5", "0.075", "1.5", "7.5"),
+    "google/gemini-helium": _rates("1.5", "0.075", "1.5", "7.5"),
     "google/gemini-4-hydrogen": _rates("1.5", "0.075", "1.5", "7.5"),
     "google/gemini-4-neon": _rates("3", "0.15", "3", "15"),
     "google/gemini-4-argon": _rates("4", "0.2", "4", "20"),

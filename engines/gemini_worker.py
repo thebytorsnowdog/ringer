@@ -45,6 +45,10 @@ EXPLICIT_AGY_MODELS = {
     "gemini-4-neon-medium",
     "gemini-4-neon-high",
     "gemini-4-neon-xhigh",
+    "gemini-helium-low",
+    "gemini-helium-medium",
+    "gemini-helium-high",
+    "gemini-helium-xhigh",
     "gemini-4-hydrogen-low",
     "gemini-4-hydrogen-medium",
     "gemini-4-hydrogen-high",
@@ -75,10 +79,10 @@ def normalize_model(model: str, effort: str) -> str:
         return f"gemini-4-neon-{extended_tier}"
     if clean in {"gemini-3.8-flash-low", "gemini-3.8-flash-medium", "gemini-3.8-flash-high"}:
         suffix = clean.removeprefix("gemini-3.8-flash-")
-        return f"gemini-4-hydrogen-{suffix}"
+        return f"gemini-helium-{suffix}"
     if clean in {
-        "hydrogen",
-        "gemini-4-hydrogen",
+        "helium",
+        "gemini-helium",
         "flash",
         "flash-lite",
         "gemini-flash",
@@ -86,6 +90,8 @@ def normalize_model(model: str, effort: str) -> str:
         "gemini-3.8-flash",
         "gemini-3.8-flash-thinking",
     }:
+        return f"gemini-helium-{extended_tier}"
+    if clean in {"hydrogen", "gemini-4-hydrogen"}:
         return f"gemini-4-hydrogen-{extended_tier}"
     if clean in {"carbon", "gemini-4-carbon"}:
         return f"gemini-4-carbon-{tier}"

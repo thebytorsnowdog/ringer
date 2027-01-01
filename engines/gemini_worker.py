@@ -143,6 +143,15 @@ def parse_args(argv: list[str]) -> tuple[str, str, str, str, list[str]]:
 
 SKIP_PERMISSIONS_FLAG = "--skip-permissions"
 AGY_BYPASS_FLAG = "--dangerously-skip-permissions"
+SYNTHETIC_T3_SSH_CONNECTION = "127.0.0.1 0 127.0.0.1 0"
+STRIPPED_ENV_VARS: tuple[str, ...] = (
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
+    "AGY_ACP_FORCE_FILE_STORAGE",
+    "GEMINI_HOME",
+)
+STRIPPED_ENV_PREFIXES: tuple[str, ...] = ("ANTIGRAVITY_",)
 
 
 def build_exec_args(argv: list[str]) -> tuple[list[str], dict[str, str], str]:
@@ -158,8 +167,13 @@ def build_exec_args(argv: list[str]) -> tuple[list[str], dict[str, str], str]:
         raise ValueError("gemini_worker: missing prompt (-p <spec>)")
     target_cwd = cwd or os.getcwd()
     env = dict(os.environ)
-    env.pop("GEMINI_API_KEY", None)
-    env.pop("GOOGLE_API_KEY", None)
+    for var in STRIPPED_ENV_VARS:
+        env.pop(var, None)
+    for key in list(env):
+        if key.startswith(STRIPPED_ENV_PREFIXES):
+            env.pop(key, None)
+    if env.get("SSH_CONNECTION") == SYNTHETIC_T3_SSH_CONNECTION:
+        env.pop("SSH_CONNECTION", None)
 
     home_dir = Path(env.get("HOME") or (Path(target_cwd) / ".runtime" / "gemini"))
     (home_dir / ".gemini" / "antigravity-cli").mkdir(parents=True, exist_ok=True)
